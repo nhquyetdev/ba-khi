@@ -23,6 +23,7 @@
 
   // big boss-size aura: smoky soul-fire column, a giant ghost skull above, an orbit of skulls, skulls rising and fading
   R.skullAura = (ctx, sx, sy, S, time, hue) => {
+    if (R.lowFx) { skull(ctx, sx, sy - S*1.75, S*0.3, 0.25, hue, true); return; } // v2.6 low effects
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(sx, sy - S*0.6, S*0.1, sx, sy - S*0.6, S*1.2); g.addColorStop(0, hsl(hue, 100, 45, 0.35)); g.addColorStop(1, hsl(hue, 100, 20, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(sx, sy - S*0.6, S*1.0, S*1.25, 0, 0, TAU); ctx.fill();
     for (let i = 0; i < 9; i++) { const x = sx + (i/8 - 0.5)*S*1.3, h = S*(0.7 + 0.35*Math.sin(time*5 + i*1.9) + hash(i, 4)*0.3); // soul-fire tongues

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>GodK Bá Khí v2.2</title>
+<title>GodK Bá Khí v2.10</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400;1,600&display=swap&subset=vietnamese" rel="stylesheet">
 <style>
@@ -69,6 +69,9 @@
   #capMsg{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(60,0,0,.75);border:1px solid #f33;color:#fcc;padding:8px 14px;border-radius:10px;font-weight:700;display:none;text-align:center;max-width:80vw;animation:pulse 2s infinite}
   #sanctBtn{position:absolute;bottom:146px;left:50%;transform:translateX(-50%);display:none}
   #transBtn{position:absolute;bottom:200px;left:50%;transform:translateX(-50%);display:none}
+  #hellBtn{position:absolute;bottom:146px;left:50%;transform:translateX(-50%);display:none;border-color:#ff5030;color:#ffd0c0}
+  #hEnc{font-size:12px;color:#ffb0a0;margin-top:4px} .encBar{display:inline-block;width:90px;height:7px;background:#2a0808;border-radius:4px;vertical-align:middle;overflow:hidden} .encBar i{display:block;height:100%;background:linear-gradient(90deg,#ffd23a,#ff2a1a)}
+  .petRow{display:flex;gap:10px;align-items:center;border:1px solid;border-radius:10px;padding:8px;margin:8px 0;background:rgba(255,255,255,0.03)} .petRow .btn{padding:4px 8px;font-size:12px;margin-top:4px}
   #xenoBtn{position:absolute;bottom:146px;left:50%;transform:translateX(-50%);display:none;border-color:#40f0ff;color:#bff}
   #hXeno{margin-top:6px;font-size:12px;color:#9ff}#hXeno .xrow{display:flex;justify-content:space-between;gap:8px}.xx{height:6px}#xenoFill{height:100%;width:0;background:linear-gradient(90deg,#1ad,#7ff,#c8f)}
   #fightHelp{position:absolute;bottom:16px;right:16px;display:none;z-index:5;padding:6px 12px;font-size:13px}
@@ -132,7 +135,7 @@
 <canvas id="cv"></canvas>
 
 <div id="lobby">
-  <div class="logo">GodK Bá Khí<small>v2.2 · 霸氣</small></div>
+  <div class="logo">GodK Bá Khí<small>v2.10 · 霸氣</small></div>
   <div class="tag" data-t="tagline"></div>
   <div class="card">
     <input id="nameIn" maxlength="16" data-ph="yourName">
@@ -160,6 +163,7 @@
     <div id="hBuff"></div>
     <div id="hEvent"></div>
     <div id="hTrans" style="display:none;font-size:12px;color:#ffe9a8;margin-top:4px"></div>
+    <div id="hEnc" style="display:none"></div>
     <div id="hXeno" style="display:none"><div class="xrow"><span id="hXenoLv"></span><span id="hXenoInfo"></span></div><div class="xp xx"><div id="xenoFill"></div></div></div>
     <div id="roomCode"></div>
   </div>
@@ -172,6 +176,7 @@
     <button class="btn" id="btnStats">📊 <span data-t="stats"></span></button>
     <button class="btn" id="btnWardrobe">🎭 <span data-t="wardrobe"></span></button>
     <button class="btn" id="btnBestiary">📖 <span data-t="bestiary"></span></button>
+    <button class="btn" id="btnPet" style="display:none">🐾 <span data-t="pets"></span></button>
     <button class="btn" id="btnTalent" style="display:none">✦ <span data-t="talents"></span></button>
     <button class="btn" id="btnGuide">📘 <span data-t="guide"></span></button>
     <button class="btn" id="btnCodex">📜 <span data-t="codex"></span></button>
@@ -183,6 +188,7 @@
   <div id="capMsg"></div>
   <button class="btn" id="sanctBtn" style="display:none"></button>
   <button class="btn" id="xenoBtn" style="display:none"></button>
+  <button class="btn" id="hellBtn" style="display:none"></button>
   <button class="btn gold" id="transBtn" style="display:none"></button>
   <button class="btn red" id="gateBtn">獄 <span data-t="gateHint"></span></button>
 </div>
@@ -213,6 +219,11 @@
 <script src="js/render11.js"></script>
 <script src="js/render12.js"></script>
 <script src="js/render13.js"></script>
+<script src="js/render14.js"></script>
+<script src="js/render15.js"></script>
+<script src="js/render16.js"></script>
+<script src="js/render17.js"></script>
+<script src="js/render18.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

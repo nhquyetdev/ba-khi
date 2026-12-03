@@ -14,7 +14,20 @@
   let S;
   function migrate(o){ // v1.5 inserted 50 titles: convert old title numbers (saves without tv:2)
     if (o && !o.tv) { if (typeof o.t === 'number') o.t = OT(o.t); if (typeof o.best === 'number') o.best = OT(o.best); o.tv = 2; } return o; }
-  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } }
+  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); }
+  function refund27(){ if (S.mig27) return; S.mig27 = 1; // v2.7: over-125 players → floor-125 standard Essence + 5 h of Hell farming as Dust (old values kept in S.comp)
+    if (S.comp && S.E > REFUND_E) { S.comp.E27 = S.E; S.E = REFUND_E; hellS().dust += REFUND_DUST; S.refundMsg = 1; } }
+  const hornLv = () => S.hornOff || !S.hell || !S.hell.cl ? 0 : Math.min(11, S.hell.cl + (S.hell.avici ? 1 : 0)); // v2.10 horns grow with every Hall
+  const tailOn = () => !S.tailOff && !!(S.hell && S.hell.avici);
+  const petsUnlocked = () => !!(S.hell && Object.keys(S.hell.pets || {}).length);
+  function hellS(){ return (S.hell = S.hell || { enc: 0, cl: 0, dust: 0, souls: {}, pets: {}, pet: null, kills: 0 }); }
+  function towerReset251(){ // v2.5.1: everyone above floor 125 returns to 125 (once). The old numbers are kept in S.comp for the pet-era compensation.
+    if (!S.mig26) { S.mig26 = 1; // v2.6: 'World 1: Game Breaker' for anyone who cleared floor 125 before v2.6 + Essence compensation for the Transcendence cut
+      if (S.queenDown || S.best >= MAX_TITLE + QUEEN_FLOOR) S.gb26 = 1;
+      const raw = S.trans ? (S.transRate || 0) : 0, lost = raw - transEff(S); if (lost > 0) { const e = Math.round(COMP_HOURS*lost); S.E += e; S.compE = e; S.compMsg = 1; } }
+    if (S.mig251) return; S.mig251 = 1; const top = MAX_TITLE + QUEEN_FLOOR; // 425 = floor 125 cleared
+    if (S.t > top || S.best > top) { S.comp = { t: S.t, best: S.best, L: S.L, R: S.R, E: S.E, rate: S.transRate || 0, at: Date.now() };
+      S.t = Math.min(S.t, S.queenDown ? top : top - 1); S.best = Math.min(S.best, top); S.L = Math.min(S.L, F.levelCap(S.t)); S.xp = 0; S.towerResetMsg = 1; } }
   function save(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){} }
   load();
   // v1.8 bestiary backfill: bosses of every gate you already passed count as encountered
@@ -109,12 +122,15 @@
     if (!ok) { toast(T('joinFail')); return; }
     scene = 'world'; $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('langBtn').style.display = 'none';
     $('roomCode').textContent = '#' + code; refreshHUD(true); pushLB();
+    if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
+    if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
+    if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
     toast(`<b>${esc(T('room'))} #${esc(code)}</b><br><small>${esc(T('controls'))}</small>`, 5000);
   }
   $('leaveBtn').onclick = () => { Net.leave(); for (const k in others) delete others[k]; scene = 'lobby'; $('hud').style.display = 'none'; $('lobby').style.display = 'flex'; $('langBtn').style.display = ''; closeModal(); refreshRooms(); };
 
   // ---------------- Net glue ----------------
-  const meNet = () => ({ n: S.name, x: Math.round(me.x), y: Math.round(me.y), t: S.t, l: S.L, r: S.R, mv: me.moving ? 1 : 0, f: me.face, host: isHost ? 1 : 0, pw: S.pvpW, sk: S.sk, as: S.as, nk: S.nk, xl: (S.xeno || {}).lv || 0 });
+  const meNet = () => ({ n: S.name, x: Math.round(me.x), y: Math.round(me.y), t: S.t, l: S.L, r: S.R, mv: me.moving ? 1 : 0, f: me.face, host: isHost ? 1 : 0, pw: S.pvpW, sk: S.sk, as: S.as, nk: S.nk, xl: (S.xeno || {}).lv || 0, hn: hornLv(), tl: tailOn() ? 1 : 0, pt: (S.hell || {}).pet || '', pl: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).lv || 0 });
   Net.on('players', ps => {
     for (const id in ps) { const p = ps[id]; const o = others[id] || (others[id] = { x: p.x, y: p.y, fx: {}, phase: 0, seed: Math.random()*10 });
       Object.assign(o, { tx: p.x, ty: p.y, t: p.t || 1, n: p.n || '?', l: p.l || 1, r: p.r || 0, mv: p.mv, f: p.f || 1, host: p.host, pw: p.pw || 0, sk: p.sk || 'classic', as: p.as || 'realm', nk: p.nk || 'none', xl: p.xl || 0 }); }
@@ -123,7 +139,7 @@
   });
   let lbData = [];
   Net.on('lb', arr => { lbData = arr; if (lbTab === 'world') renderLB(); });
-  function pushLB(){ Net.pushLB({ n: S.name || '?', t: S.t, l: S.L, r: S.R, s: S.t*1e6 + S.L, nk: S.nk || 'none' }); }
+  function pushLB(){ Net.pushLB({ n: S.name || '?', t: S.t, l: S.L, r: S.R, pl: Math.max(0, ...Object.values((S.hell || {}).pets || {}).map(p => p.lv || 0)), e: S.E, ph: Math.round((S.playSec || 0)/360)/10, tr: Math.round(transEff(S)), s: S.t*1e6 + S.L, nk: S.nk || 'none' }); }
 
   // ---------------- HUD ----------------
   let lastHUD = '';
@@ -135,27 +151,27 @@
       const tEl = $('hTitle'); tEl.textContent = tn(S.t); tEl.style.color = titleColor(S.t); tEl.className = titleCss(S.t);
       $('hTier').textContent = tierName(S.t, S.lang);
       $('hName').textContent = S.name;
-      $('hLv').textContent = `${T('level')} ${S.L}` + (S.R ? `  ·  ✦${S.R}` : '');
+      $('hLv').textContent = `${T('level')} ${S.L}` + (S.R ? `  ·  ✦${fmtR(S.R)}` : '');
       $('btnRebirth').style.display = !S.trans && (S.best >= F.REBIRTH_MIN_TITLE || S.R > 0) ? '' : 'none';
-      $('btnTalent').style.display = talentVisible() ? '' : 'none';
+      $('btnTalent').style.display = talentVisible() ? '' : 'none'; $('btnPet').style.display = S.hgOpen || S.hell ? '' : 'none';
       document.querySelectorAll('#hud [data-t]').forEach(el => { el.textContent = T(el.dataset.t); });
       renderRoomList(); if (lbTab === 'world') renderLB();
     }
     const need = F.xpNeed(S.L); const pct = capped() ? 100 : Math.min(100, S.xp/need*100);
     $('xpFill').style.width = pct + '%'; $('xpFill').classList.toggle('capped', capped());
-    const rate = F.xpRate(S, me.moving, inWell(), buffOn());
+    const rate = F.xpRate(S, me.moving, inWell(), buffOn()); R.lowFx = !!S.fxLow;
     $('hRate').textContent = capped() ? '' : `${fmt(rate)} ${T('auraPerSec')} · ${inWell() ? T('well') : me.moving ? T('moving') : T('standing')}`;
     const bl = (S.buffUntil || 0) - Date.now(); $('hBuff').style.display = bl > 0 ? 'block' : 'none'; if (bl > 0) $('hBuff').textContent = `⚡ ${T('buff')} · ${mmss(bl)}`;
     const ev = eventAt(Date.now()); const evOpen = ev.active && S.buffEv !== ev.idx;
     $('hEvent').innerHTML = evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Date.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Date.now())))}</span>`;
     $('capMsg').style.display = capped() ? 'block' : 'none';
-    if (towerPaused()) $('capMsg').textContent = T('towerPaused'); else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
+    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${EL_ICO[towerFloorEl(fl)]} ${T('towerEl')}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
     else $('capMsg').textContent = T('capReached');
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
     if (tg) { const hgB = tg.kind === 'hg' || tg.kind === 'hgLock' ? HELL_GATE.guards[tg.i].B() : null;
-      const lbl = hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hgName') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
-      $('gateBtn').style.borderColor = hgB || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
+      const lbl = tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
+      $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
   }
 
   let lbTab = 'room';
@@ -172,7 +188,7 @@
   function renderLB(){
     const arr = lbData.slice(); if (!arr.find(x => x.id === S.id)) arr.push({ id: S.id, n: S.name, t: S.t, l: S.L, r: S.R });
     arr.sort((a, b) => (b.t - a.t) || ((b.l||0) - (a.l||0)));
-    $('lbList').innerHTML = arr.slice(0, 50).map((p, i) => rowHTML(p.id, `${i+1}. ${p.n}`, p.t, p.id === S.id, p.r ? ` <small class="rb">✦${p.r}</small>` : '')).join('');
+    $('lbList').innerHTML = arr.slice(0, 50).map((p, i) => rowHTML(p.id, `${i+1}. ${p.n}`, p.t, p.id === S.id, (p.r ? ` <small class="rb">✦${fmtR(p.r)}</small>` : '') + (p.pl && petsUnlocked() ? ` <small class="rb" style="color:#ffb080">🐾${p.pl}</small>` : ''))).join('');
     bindRows();
   }
   function bindRows(){ document.querySelectorAll('.lbRow').forEach(r => r.onclick = () => { const id = r.dataset.id; if (id === S.id) return openStats();
@@ -191,7 +207,7 @@
       <div class="muted">${esc(tierName(p.t, S.lang))}</div>
       <div class="big">${esc(p.n)}</div>${p.nk && p.nk !== 'none' ? `<div style="color:#ffd98a;font-style:italic">「${esc(byId(NICKS, p.nk)[S.lang])}」</div>` : ''}
       <table class="st"><tr><td>${T('level')}</td><td>${lv}</td></tr>
-      <tr><td>${T('rebirths')}</td><td>${behind ? '????' : (p.r || 0)}</td></tr>
+      <tr><td>${T('rebirths')}</td><td>${behind ? '????' : fmtR(p.r)}</td></tr>
       ${p.pw !== undefined ? `<tr><td>${T('pvpWins')}</td><td>${behind ? '????' : p.pw}</td></tr>` : ''}</table>
       ${behind ? `<p class="muted"><i>${T('hiddenLv')}</i></p>` : ''}
       <canvas id="prevCv" width="220" height="200"></canvas>
@@ -200,7 +216,7 @@
     if (canDuel) $('duelBtn').onclick = () => { challenge(p.id); closeModal(); };
   }
   let prevRAF = null;
-  function previewChar(t, sk, as){ const c = $('prevCv'); if (!c) return; const x = c.getContext('2d'); const ch = { t, moving: false, fx: {}, face: 1, seed: 1, sk, as }; window.__prevCh = ch;
+  function previewChar(t, sk, as){ const c = $('prevCv'); if (!c) return; const x = c.getContext('2d'); const ch = { t, moving: false, fx: {}, face: 1, seed: 1, sk, as, horn: hornLv(), tail: tailOn() }; window.__prevCh = ch;
     cancelAnimationFrame(prevRAF); const loop = () => { if (!document.body.contains(c)) return; x.clearRect(0, 0, c.width, c.height); x.fillStyle = '#0a0810'; x.fillRect(0, 0, c.width, c.height);
       R.character(x, c.width/2, c.height - 28, 1.05, ch, time); prevRAF = requestAnimationFrame(loop); }; loop(); }
 
@@ -211,10 +227,10 @@
       <tr><td>${T('level')}</td><td>${S.L} / ${F.levelCap(S.t)}</td></tr>
       <tr><td>❤ ${T('hp')}</td><td>${fmt(st.hp)}</td></tr><tr><td>🔥 ${T('atk')}</td><td>${fmt(st.atk)}</td></tr>
       <tr><td>🛡 ${T('def')}</td><td>${fmt(st.def)}</td></tr><tr><td>✴ ${T('crit')}</td><td>${(st.crit*100).toFixed(1)}%</td></tr><tr><td>👟 ${T('speed')}</td><td>${Math.round(F.speed(S.t))}</td></tr>
-      ${S.R ? `<tr><td>✦ ${T('rebirths')}</td><td>${S.R}</td></tr><tr><td>💠 ${T('essence')}</td><td>${S.E}</td></tr><tr><td>💠 ${T('essBonus')}</td><td>×${F.essMult(S.E).toFixed(2)}</td></tr>` : ''}
-      <tr><td>📈 ${T('xpBonus')}</td><td>×${((1 + S.R)*(1 + 0.05*S.stelae.length)*(1 + 0.01*(S.marks||0))).toFixed(2)}</td></tr>
+      ${S.R ? `<tr><td>✦ ${T('rebirths')}</td><td>${fmtR(S.R)}</td></tr><tr><td>💠 ${T('essence')}</td><td>${S.E}</td></tr><tr><td>💠 ${T('essBonus')}</td><td>×${F.essMult(S.E).toFixed(2)}</td></tr>` : ''}
+      <tr><td>📈 ${T('xpBonus')}</td><td>×${((1 + Math.min(S.R, 250))*(1 + 0.05*S.stelae.length)*(1 + 0.01*(S.marks||0))).toFixed(2)}</td></tr>
       ${S.stelae.length ? `<tr><td>🗿 ${T('stelae')}</td><td>${S.stelae.length} / ${STELAE.length}</td></tr>` : ''}
-      ${S.marks ? `<tr><td>⛩ ${T('marks')}</td><td>${S.marks} / ${MAX_MARKS}</td></tr>` : ''}${S.shards ? `<tr><td>🪞 ${T('shards')}</td><td>${S.shards} / ${MAX_SHARDS} (+${Math.round(S.shards*SHARD_BONUS*100)}%)</td></tr>` : ''}${sanctBonus(S) ? `<tr><td>⛩ ${T('sanctBonus')}</td><td>+${Math.round(sanctBonus(S)*100)}%</td></tr>` : ''}${S.best > MAX_TITLE ? `<tr><td>🗼 ${T('towerBest')}</td><td>${S.best - MAX_TITLE}</td></tr>` : ''}${Object.keys(S.nm || {}).length ? `<tr><td>👁 ${T('nmTiers')}</td><td>${SYMBOLS.map(x => SYM_ICO[x.id] + ROMAN(nmTier(S, x.id) || 0 ) ).join(' ')}</td></tr>` : ''}${S.petUnlock ? `<tr><td colspan="2">${T('petSoon')}</td></tr>` : ''}${S.trans ? `<tr><td>✧ ${T('trans')}</td><td>+${fmt(S.transRate)}/h</td></tr>` : ''}${(S.xeno || {}).lv ? `<tr><td>🛸 ${T('xenoLv').replace('{n}', S.xeno.lv)}</td><td>+${S.xeno.lv*2}% · ✴+${S.xeno.lv}%</td></tr>` : ''}${activePassives(S).length ? `<tr><td>✦ ${T('talents')}</td><td>${activePassives(S).map(id => PASSIVES[id].ico + ' ' + ROMAN(passiveRank(S, id))).join(' · ')}</td></tr>` : ''}<tr><td>⚔ ${T('pvpWins')}</td><td>${S.pvpW}</td></tr></table>${S.marks ? `<p class="muted small">⛩ ${T('markEffect')}</p>` : ''}
+      ${S.marks ? `<tr><td>⛩ ${T('marks')}</td><td>${S.marks} / ${MAX_MARKS}</td></tr>` : ''}${S.shards ? `<tr><td>🪞 ${T('shards')}</td><td>${S.shards} / ${MAX_SHARDS} (+${Math.round(S.shards*SHARD_BONUS*100)}%)</td></tr>` : ''}${sanctBonus(S) ? `<tr><td>⛩ ${T('sanctBonus')}</td><td>+${Math.round(sanctBonus(S)*100)}%</td></tr>` : ''}${S.best > MAX_TITLE ? `<tr><td>🗼 ${T('towerBest')}</td><td>${S.best - MAX_TITLE}</td></tr>` : ''}${Object.keys(S.nm || {}).length ? `<tr><td>👁 ${T('nmTiers')}</td><td>${SYMBOLS.map(x => SYM_ICO[x.id] + ROMAN(nmTier(S, x.id) || 0 ) ).join(' ')}</td></tr>` : ''}${S.petUnlock ? `<tr><td colspan="2">${T('petSoon')}</td></tr>` : ''}${S.trans ? `<tr><td>✧ ${T('trans')}</td><td>+${fmt(transEff(S))}/h</td></tr>` : ''}${(S.xeno || {}).lv ? `<tr><td>🛸 ${T('xenoLv').replace('{n}', S.xeno.lv)}</td><td>+${S.xeno.lv*2}% · ✴+${S.xeno.lv}%</td></tr>` : ''}${activePassives(S).length ? `<tr><td>✦ ${T('talents')}</td><td>${activePassives(S).map(id => PASSIVES[id].ico + ' ' + ROMAN(passiveRank(S, id))).join(' · ')}</td></tr>` : ''}<tr><td>⚔ ${T('pvpWins')}</td><td>${S.pvpW}</td></tr></table>${S.marks ? `<p class="muted small">⛩ ${T('markEffect')}</p>` : ''}
       ${S.stelae.length ? `<div class="lore">${S.stelae.map(i => `<p>🗿 ${esc(STELAE_LORE[i][S.lang])}</p>`).join('')}</div>` : ''}
       <div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
   }
@@ -236,13 +252,15 @@
       if (i >= 0) S.passives.splice(i, 1); else if (S.passives.length >= passiveSlots(S)) { toast('✦ ' + T('talentFull')); return; } else S.passives.push(id);
       save(); sfx.lvl(); openTalents(); });
   }
-  $('btnTalent').onclick = openTalents;
+  $('btnTalent').onclick = openTalents; $('btnPet').onclick = openPets; $('hellBtn').onclick = hellLeave;
   // ---------------- v2.1 Handbook (Sổ Tay): what every stat / trait / mechanic / talent does + how to deal with it ----------------
   let gTab = 'mech';
   function openGuide(){
-    const tabs = [['stats', 'gStats'], ['traits', 'gTraits'], ['mech', 'gMech'], ['talent', 'gTalent']];
+    const tabs = [['stats', 'gStats'], ['traits', 'gTraits'], ['mech', 'gMech'], ['talent', 'gTalent']].concat(S.hgOpen || S.hell ? [['elem', 'gElem']] : []);
     let h = `<h2>📘 ${T('guide')}</h2><div class="gTabs tabs">${tabs.map(([k, l]) => `<button data-gt="${k}" class="${gTab === k ? 'on' : ''}">${T(l)}</button>`).join('')}</div><div class="gList">`;
     const item = (title, desc, counter, how) => `<div class="gItem"><b>${title}</b><div>${esc(desc)}</div>${counter ? `<div class="c">💡 ${T('gCounter')}: ${esc(counter)}</div>` : ''}${how ? `<div class="h">🔑 ${T('gHow')}: ${esc(how)}</div>` : ''}</div>`;
+    if (gTab === 'elem') { const H = S.hell || {}; h += item(`${ELEMENTS.map(e => EL_ICO[e]).join(' ')} ${esc(T('gElem'))}`, T('elChart')); h += item(`🐾 ${esc(T('pets'))}`, T('gPetD'));
+      for (const id in PETS) { const P = PETS[id]; h += (H.pets || {})[id] ? item(`${EL_ICO[P.el]} ${esc(P[S.lang])}`, P.pd[S.lang]) : item(`${EL_ICO[P.el]} ???`, '???'); } }
     if (gTab === 'stats') for (const g of GUIDE_STATS) h += item(`${g.ico} ${esc(T(g.k))}`, g.d[S.lang]);
     if (gTab === 'traits') for (const id in TRAITS) { const t = TRAITS[id], m = t.m; h += item(`${t.ico} ${esc(t[S.lang])}`, `${T('hp')} ×${m[0]} · ${T('atk')} ×${m[1]} · ${T('def')} ×${m[2]}`); }
     if (gTab === 'mech') { h += item(`🔱 ${esc(T('mechTransform').split(':')[0])}`, T('mechTransform').replace('{h}', 15).replace('{a}', 20));
@@ -280,10 +298,10 @@
     const gain = F.essence(S.t);
     modal(`<h2>✦ ${T('rebirthTitle')}</h2><p>${T('rebirthDesc')}</p>
       <p class="big">💠 +${gain} ${T('essence')}</p>
-      <p class="muted">${T('rebirthEffect').replace('{x}', gain).replace('{a}', F.essMult(S.E).toFixed(2)).replace('{b}', F.essMult(S.E + gain).toFixed(2)).replace('{m}', (2 + S.R))}</p>
+      <p class="muted">${T('rebirthEffect').replace('{x}', gain).replace('{a}', F.essMult(S.E).toFixed(2)).replace('{b}', F.essMult(S.E + gain).toFixed(2)).replace('{m}', (2 + Math.min(S.R, 249)))}</p>
       <div class="row"><button class="btn gold" id="doRebirth">✦ ${T('rebirthDo')}</button><button class="btn" data-close>${T('close')}</button></div>`);
     $('doRebirth').onclick = () => { if (S.trans) return; S.E += gain; S.R += 1; S.eLog = (S.eLog || []).concat([[Math.round(S.playSec), S.E]]).slice(-300); S.L = 1; S.xp = 0; S.t = 1; save(); pushLB(); closeModal(); flash('#fff', 1.2); sfx.rebirth(); refreshHUD(true);
-      bigBanner('✦ ' + T('rebirthTitle').toUpperCase() + ' ✦', `${T('rebirths')}: ${S.R} · 💠 ${S.E}`); };
+      bigBanner('✦ ' + T('rebirthTitle').toUpperCase() + ' ✦', `${T('rebirths')}: ${fmtR(S.R)} · 💠 ${S.E}`); };
   };
 
   $('btnSettings').onclick = () => {
@@ -293,12 +311,14 @@
       <label>🔔 ${T('sfxVol')}<input type="range" id="vS" min="0" max="1" step="0.05" value="${S.vol.s}"></label>
       <label>🔥 ${T('auraVol')}<input type="range" id="vA" min="0" max="1" step="0.05" value="${S.vol.a}"></label></div>
       <p class="muted small">${Object.keys(AudioM.files).length ? T('audioFiles').replace('{n}', Object.keys(AudioM.files).length) : T('audioNone')}</p>
+      <div class="row"><button class="btn" id="sFxLow">🌫 ${T('auraLow')}: ${S.fxLow ? T('auraLowOn') : T('auraLowOff')}</button></div>
       <div class="row"><button class="btn" id="sCatch">✨ ${T('catchupFx')}: ${S.catchupFx ? T('on') : T('off')}</button></div>
       <div class="row"><button class="btn" id="sExp">💾 ${T('exportSave')}</button><button class="btn" id="sImp">📥 ${T('importSave')}</button></div>
       <textarea id="sBox" rows="3" style="width:100%;display:none"></textarea>
       <p class="muted small">GodK Bá Khí v${GAME_VERSION} · ${Net.mode}</p>
       <div class="row"><button class="btn red" id="sLeave">${T('leave')}</button><button class="btn" data-close>${T('close')}</button></div>`);
     $('sLang').onclick = () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; save(); refreshHUD(true); lobbyTexts(); $('btnSettings').onclick(); };
+    $('sFxLow').onclick = () => { S.fxLow = !S.fxLow; R.lowFx = S.fxLow; save(); $('btnSettings').onclick(); };
     $('sCatch').onclick = () => { S.catchupFx = !S.catchupFx; save(); $('btnSettings').onclick(); };
     $('sMute').onclick = () => { S.muted = !S.muted; AudioM.setMuted(S.muted); save(); $('btnSettings').onclick(); };
     [['vM', 'm'], ['vS', 's'], ['vA', 'a']].forEach(([id, k]) => { $(id).oninput = e => { S.vol[k] = +e.target.value; AudioM.setVol(S.vol); }; $(id).onchange = () => { save(); if (k === 's') sfx.lvl(); }; });
@@ -321,13 +341,15 @@
       h += `<button class="wItem${on ? ' on' : ''}${ok ? '' : ' lockedW'}${hide ? ' spoil' : ''}" data-id="${it.id}" ${ok ? '' : 'disabled'}><b>${ok ? '' : '🔒 '}${esc(nm)}</b>
         <small>${on ? '✔ ' + T('equipped') : ok ? T('equip') : esc(rq) + (k0 !== 'best' && k0 !== 'finalWins' ? ` (${Math.min(c, v) >= 1000 ? Math.floor(Math.min(c, v)/1000) + 'K' : Math.floor(Math.min(c, v))}/${v >= 1000 ? v/1000 + 'K' : v})` : '')}</small></button>`; }
     h += `</div><div class="row">${S.ended ? `<button class="btn gold" id="replayEnd">🎬 ${T('replayEnding')}</button>` : ''}<button class="btn" data-close>${T('close')}</button></div>`;
+    if (S.hell && S.hell.cl) h += `<div class="row"><button class="btn" id="tgHorn">😈 ${T('demonHorns')}: ${S.hornOff ? T('dOff') : T('dOn')}</button>${S.hell.avici ? `<button class="btn" id="tgTail">🐉 ${T('demonTail')}: ${S.tailOff ? T('dOff') : T('dOn')}</button>` : ''}</div>`;
     modal(h); if (S.ended) $('replayEnd').onclick = () => { closeModal(); playEnding(); }; previewChar(S.t, S.sk, S.as);
+    if ($('tgHorn')) $('tgHorn').onclick = () => { S.hornOff = !S.hornOff; save(); Net.sendMe(meNet(), true); openWardrobe(); }; if ($('tgTail')) $('tgTail').onclick = () => { S.tailOff = !S.tailOff; save(); Net.sendMe(meNet(), true); openWardrobe(); };
     document.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { wTab = b.dataset.wt; openWardrobe(); });
     document.querySelectorAll('.wItem:not([disabled])').forEach(b => b.onclick = () => { S[key] = b.dataset.id; save(); Net.sendMe(meNet(), true); pushLB(); openWardrobe(); });
   }
   $('btnWardrobe').onclick = openWardrobe;
   // ---------------- v1.8 Bestiary ----------------
-  const WHERE = { hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', mirror: 'whereMirror', final: 'whereFinal' };
+  const WHERE = { hall: 'hellName', hmob: 'hellName', hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', mirror: 'whereMirror', final: 'whereFinal' };
   function drawBossThumb(c, B, t){ const x = c.getContext('2d'), W_ = c.width, H_ = c.height; x.fillStyle = '#0a0710'; x.fillRect(0, 0, W_, H_);
     if (B.id === 'mirrorself' || B.id === 'finalmirror') { R.character(x, W_/2, H_ - 14, H_/130, { t: B.id === 'finalmirror' ? MAX_TITLE : S.t, sk: S.sk, face: -1, fx: {}, mirror: true, seed: 3 }, t); return; }
     const sz = H_*0.72; x.save(); R.bossAura(x, W_/2, H_ - 10, sz, t, 4, 0); x.restore(); R.boss(x, B.id, W_/2, H_ - 10, sz, t, { hue: B.hue, hurt: 0, atk: 0, g: 100, target: [-200, -40], fx: {} }); }
@@ -425,12 +447,20 @@
 
   // ---------------- Interact / Gate ----------------
   const riftReady = i => Date.now() >= ((S.riftCD || {})[i] || 0);
-  function towerPaused(){ return S.t >= MAX_TITLE && towerFloor(S.t) > TOWER_CAP && !!S.queenDown; } // v2.4: sealed after the Empress
+  function towerPaused(){ return S.t >= MAX_TITLE && towerFloor(S.t) > towerCapOf(S) && !!S.queenDown; } // v2.4: sealed after the Empress
   function queenOwed(){ return S.t >= MAX_TITLE && towerFloor(S.t) > QUEEN_FLOOR && !S.queenDown; } // v2.4.1: climbed past 125 before v2.4 → the Empress still blocks the gate (no rollback)
   const hgDown = i => !!(S.hg || [])[i];
   function nearTarget(){
     if (capped() && !towerPaused() && Math.hypot(me.x - GATE.x, me.y - GATE.y) < 170) return { kind: 'boss' };
     if (Date.now() >= (S.mirrorCD || 0) && Math.hypot(me.x - MIRROR_GATE.x, me.y - MIRROR_GATE.y) < 130) return { kind: 'mirror' };
+    if (onHell()) { const H = hellS(); // v2.7 Map 3
+      for (let i = 0; i < HELL.open; i++) { if (i > H.cl) break; const [x, y] = hallPos(i); if (Math.hypot(me.x - x, me.y - y) < 170) return { kind: 'hall', i };
+        if (HALL_DUO[i]) { const [gx, gy] = guardPos(i); if (Math.hypot(me.x - gx, me.y - gy) < 170) return { kind: 'hall', i, gd: 1 }; } }
+      { const [ax, ay] = aviPos(); if (Math.hypot(me.x - ax, me.y - ay) < 200) return H.cl >= HELL.halls ? { kind: 'avici' } : { kind: 'hseal' }; }
+      { const [x, y] = altarPos(); if (Math.hypot(me.x - x, me.y - y) < 150) return { kind: 'altar' }; }
+      { const [x, y] = wheelPos(); if (H.cl >= HELL_REB.needCl && Math.hypot(me.x - x, me.y - y) < 160) return { kind: 'hreb' }; }
+      if (H.cl < HELL.halls) { const i = Math.min(HELL.open - 1, H.cl), [x, y] = sealPos(i); if (Math.hypot(me.x - x, me.y - y) < 220) return { kind: 'hseal' }; }
+      return null; }
     if (S.best >= MAX_TITLE) { const hg = HELL_GATE; // v2.5 Quỷ Môn Quan
       for (let i = 0; i < hg.guards.length; i++) { const q = hg.guards[i]; if (hgDown(i)) continue; if (Math.hypot(me.x - hg.x - q.dx, me.y - hg.y - q.dy) < 160) return S.queenDown ? (Date.now() >= ((S.hgcd || {})[i] || 0) ? { kind: 'hg', i } : null) : { kind: 'hgLock', i }; }
       if (S.hgOpen && Math.hypot(me.x - hg.x, me.y - hg.y) < 200) return { kind: 'hgDoor' }; }
@@ -445,15 +475,16 @@
   function interact(){
     if (scene !== 'world') return;
     const tg = nearTarget(); if (!tg) return;
-    if (tg.kind === 'hg') return startHG(tg.i); if (tg.kind === 'hgLock') return toast('🔒 ' + T('hgLocked'), 4000); if (tg.kind === 'hgDoor') return toast(T('hgSoon'), 4000);
+    if (tg.kind === 'hall') return startHall(tg.i, tg.gd); if (tg.kind === 'avici') return startAvici(); if (tg.kind === 'aviLock') return toast('🔒 ' + T('avLock'), 4000); if (tg.kind === 'altar') return openAltar(); if (tg.kind === 'hreb') return openWheel(); if (tg.kind === 'hseal') return toast('🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), 4000);
+    if (tg.kind === 'hg') return startHG(tg.i); if (tg.kind === 'hgLock') return toast('🔒 ' + T('hgLocked'), 4000); if (tg.kind === 'hgDoor') return hellEnter();
     if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else startRift(tg.i);
   }
   $('gateBtn').onclick = interact;
   function openTranscend(){ // v2.2 Siêu Thoát
-    const c = transCheck(S), base = transRecentRate(S), after = base*TRANS.mult, ok = c.r && c.x && c.log && base > 0;
+    const c = transCheck(S), base = transRecentRate(S), after = transRateOf(base*TRANS.mult, S.R), ok = c.r && c.x && c.log && base > 0;
     const need = [[c.r, T('transNeedR').replace('{c}', S.R).replace('{v}', TRANS.minR)], [c.x, T('transNeedX')], [c.log, T('transNeedLog').replace('{c}', c.logN).replace('{v}', TRANS.logMin).replace('{m}', TRANS.spanMin)]];
     modal(`<h2>${T('transTitle')}</h2><p>${T('transDesc')}</p>
-      ${base > 0 ? `<p class="big">💠 ${T('transRate').replace('{a}', fmt(base)).replace('{b}', fmt(after)).replace('{m}', TRANS.mult)}</p>` : ''}
+      ${base > 0 ? `<p class="big">💠 ${T('transRate').replace('{a}', fmt(base)).replace('{b}', fmt(after)).replace('{m}', TRANS.mult)}</p>` : ''}<p class="muted small">${T('transCapNote').replace('{c}', fmt(TRANS_CAP)).replace('{r}', REBIRTH_SOFT)}</p>
       ${ok ? '' : `<p class="muted">${T('transNo')}</p><ul style="text-align:left">${need.map(([o, t]) => `<li>${o ? '✔' : '✖'} ${esc(t)}</li>`).join('')}</ul>`}
       <div class="row">${ok ? `<button class="btn gold" id="doTrans">${T('transDo')}</button>` : ''}<button class="btn" data-close>${T('close')}</button></div>`);
     if (ok) $('doTrans').onclick = () => { modal(`<h2>${T('transTitle')}</h2><p class="big">${T('transSure')}</p><div class="row"><button class="btn red" id="doTrans2">${T('transYes')}</button><button class="btn" data-close>${T('close')}</button></div>`);
@@ -475,8 +506,9 @@
       const owed = queenOwed(), fl = owed ? QUEEN_FLOOR : towerFloor(g), B = towerBoss(fl), aff = towerAffixes(fl, Date.now()), ids = aff.map(a => a.id), st = Object.assign({}, F.boss(g)), guardian = fl % 10 === 0;
       if (guardian) { st.hp *= 1.3; st.atk *= 1.15; }
       if (fl >= TOWER_NEW_FROM) { st.hp *= TOWER_HELL_M; st.atk *= TOWER_HELL_M; st.def *= TOWER_HELL_M; } // v2.3: talents era
+      const tel = !B.queen && towerFloorEl(fl); if (tel) { const m = towerElMult(fl); st.hp *= m; st.atk *= m; st.def *= m; ids.length = 0; } // v2.9 elemental floors 126–140
       if (B.queen) { const qm = owed ? QUEEN_CFG.multPast : QUEEN_CFG.mult; st.hp *= qm; st.atk *= qm; st.def *= qm; ids.length = 0; } // v2.4: no weekly affixes — only her own law
-      beginBossFight({ kind: 'boss', g, B, st, form: towerForm(fl), jump: 1, bp: B.queen ? null : towerBossPas(fl, B), queen: !!B.queen, tower: { fl, owed, aff: ids, guardian, hell: !!B.hell, name: towerBossName(B, fl, S.lang) } }); return; }
+      beginBossFight({ kind: 'boss', g, B, st, form: towerForm(fl), jump: 1, bp: B.queen ? null : towerBossPas(fl, B), queen: !!B.queen, el: tel || null, tower: { fl, owed, aff: ids, guardian, hell: !!B.hell, name: towerBossName(B, fl, S.lang) } }); return; }
     beginBossFight({ kind: 'boss', g, B: bossFor(g), st: F.boss(g), form: bossForm(g), jump: isRealmEnd(g) ? 2 : 1 }); }
   function startRift(i){
     const RK = RIFT_RANKS[RIFTS[i][2]], g = S.t, b = F.boss(g), pool = unlockedBosses(g);
@@ -532,6 +564,7 @@
     if (o.queen) { fight.mech = null; fight.q = { shield: st.hp*QUEEN_CFG.shield, shieldMax: st.hp*QUEEN_CFG.shield, adapt: 0, enr: false, rev: false }; fight.Rt.name = S.lang === 'vi' ? B.vi : B.en; }
     if (aff.includes('mimic') && fight.L.pas.length) { fight.Rt.pas = [fight.L.pas[0]]; fight.Rt.prank = fight.L.prank; fight.Rt.shards = S.shards || 0; } // v2.1 Assimilate
     if (o.kind === 'xeno') fight.Rt.name = S.lang === 'vi' ? B.vi : B.en;
+    if (o.kind === 'hmob' || o.kind === 'hall' || o.kind === 'avici' || o.el) { fight.hell = 1; fight.Rt.el = o.el || null; fight.pet = petFight(); fight.mob = o.mob; if (fight.pet && fight.pet.pas === 'shield') fight.petShield = fight.L.st.hp*0.25; if (fight.pet && fight.pet.pas === 'purge') fight.L.petPurge = true; } // v2.7 elements + pets
     if (o.kind === 'sanct') fight.Rt.name = (S.lang === 'vi' ? B.vi : B.en) + (o.nmTier ? ' · ' + ROMAN(o.nmTier) : '');
     S.bestiary = S.bestiary || {}; const be = S.bestiary[B.id] || (S.bestiary[B.id] = { k: 0 }); be.w = o.tower ? 'tower' : o.kind === 'boss' ? (B.id === 'finalmirror' ? 'final' : 'gate') : o.kind;
     scene = 'fight'; $('hud').classList.add('dim'); $('fightUI').style.display = 'block'; $('fightHelp').style.display = 'block'; sfx.beat();
@@ -550,6 +583,8 @@
     for (const id of me.pas) { const P = PASSIVES[id]; if (!P || !P[hook]) continue; if (hook === 'onDeath') { if (P.onDeath(c)) return true; } else if (hook === 'onTurn') P.onTurn(c); else d = P[hook](c, d); }
     return hook === 'onDeath' ? false : d; }
   const dead = (f, me, foe) => { if (me.hp > 0) return false;
+    if (f.av && me === f.Rt && !f.av.rev) { f.av.rev = true; me.hp = me.st.hp*AVICI.revive; bigBanner('🕳', AVICI[S.lang], '#ff3020'); flash('#000', 1); sfx.transform(); return false; } // Phong Đô rises once
+    if (f.pet && me === f.L && f.pet.pas === 'rise' && !f.petRose) { f.petRose = 1; me.hp = me.st.hp*0.2; bigBanner('🔥', PETS[f.pet.id][S.lang], EL_COL.fire); flash('#ffb060', 0.6); return false; } // Tiểu Phượng
     if (f.q && me === f.Rt && !f.q.rev) { f.q.rev = true; me.hp = me.st.hp*QUEEN_CFG.revive; f.q.shield = f.q.shieldMax; // ⑤ the ending is already written
       bigBanner(T('qQuote'), T('qRev'), '#ffe9a8'); flash('#fff', 1); sfx.transform(); f.nums.push({ side: 'R', v: 0, rev: 1, life: 1.4, ox: 0 }); return false; }
     if (!pas(f, me, foe, 'onDeath')) return true; // v2.3.1: visible feedback when someone revives
@@ -558,6 +593,13 @@
   function xActive(f){ const a = f.aff || []; if (!a.includes('phases')) return a; // v2.1 Nebula Sower: mechanic changes every 25% HP
     const q = Math.min(3, Math.floor((1 - Math.max(0, f.Rt.hp)/f.Rt.st.hp)*4)); if (q !== f.ph4) { f.ph4 = q; if (f.round > 1) { const X_ = XAFFIXES.find(x => x.id === XPHASES[q]); bigBanner('♻', X_.ico + ' ' + X_[S.lang], '#b080ff'); sfx.transform(); } } return a.concat([XPHASES[q]]); }
   function hitCalc(att, def, rng){ let d = F.dmg(att.atk, def.def) * (0.9 + rng()*0.2); const crit = rng() < att.crit; if (crit) d *= 2.5; return [d, crit]; }
+  function petStrike(f){ // v2.7: the pet's elemental strike (one per round) + its passive
+    const p = f.pet, P = PETS[p.id], c = f.rng() < f.L.st.crit; let d = F.dmg(f.L.st.atk, f.Rt.st.def)*((f.kind === 'hall' || f.kind === 'avici' || f.tower) ? 0.6 + f.rng()*0.8 : 0.9 + f.rng()*0.2)*elRatio(p.lv)*(1 + (p.dup || 0)/100)*elMult(p.el, f.Rt.el);
+    if (c) d *= 2.5; if (p.pas === 'molten' && f.L.hp < f.L.st.hp*0.5) d *= 1.6; if (p.pas === 'first' && f.round <= 3) d *= 2.2; if (p.pas === 'execute' && f.Rt.hp < f.Rt.st.hp*0.15) d *= 3; if (f.q) d *= 1 - f.q.adapt;
+    f.Rt.hp -= d; f.Rt.hurt = 0.25; f.nums.push({ side: 'R', v: d, crit: c, el: p.el, life: 1.1, ox: (Math.random() - 0.5)*80 });
+    if (p.pas === 'burn' || p.pas === 'chain') { const b = d*(p.pas === 'chain' ? 0.5 : 0.3); f.Rt.hp -= b; f.nums.push({ side: 'R', v: b, el: p.el, life: 0.9, ox: 40 + Math.random()*20 }); }
+    if (p.pas === 'leech') f.L.hp = Math.min(f.L.st.hp, f.L.hp + d*0.25); if (p.pas === 'bless' && c) f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.08); if (p.pas === 'heal') f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.04);
+    f.beams.push({ from: 'L', life: 0.3, crit: c, el: p.el }); return dead(f, f.Rt, f.L) ? 1 : 0; }
   function fightStep(dt){
     const f = fight; f.timer += dt; f.L.hurt = Math.max(0, f.L.hurt - dt); f.Rt.hurt = Math.max(0, f.Rt.hurt - dt); f.L.atk = Math.max(0, f.L.atk - dt*2); f.Rt.atk = Math.max(0, f.Rt.atk - dt*2);
     if (f.phase === 'intro') { if (f.timer > 3.2) { f.phase = 'fight'; f.timer = 0; bigBanner('', T('fightStart'), '#f33'); } return; }
@@ -565,6 +607,8 @@
       const tick = 0.5;
       while (f.timer >= tick && f.phase === 'fight') {
         f.timer -= tick; f.round++;
+        if (f.rot && f.round > 1 && (f.round - 1) % 3 === 0) { f.Rt.el = EL_ROT[((f.round - 1)/3) % 5]; f.nums.push({ side: 'R', v: 0, miss: 1, elc: f.Rt.el, life: 1.2, ox: 0 }); } // Chuyển Luân: the wheel turns
+        if (f.av) { const hp = f.Rt.hp/f.Rt.st.hp, ph = hp > 0.75 ? 0 : hp > 0.5 ? 1 : hp > 0.25 ? 2 : 3; if (ph !== f.av.ph) { f.av.ph = ph; bigBanner('🕳', EL_ICO[AVICI.phases[ph]] || '☀🌑', '#ff6040'); flash('#400', 0.6); } f.Rt.el = ph === 3 ? (f.round % 2 ? 'light' : 'dark') : AVICI.phases[ph]; }
         const AF = f.aff || [], XA = xActive(f), hk = healKeep(f.L); // v2.4: Purify cuts boss healing by 35–80% (was: blocked)
         // left attacks (v2.1: Twin Shadow = a second, separate hit; Map-2 mechanics apply per hit)
         let over = 0;
@@ -573,6 +617,7 @@
           if (AF.includes('shield') && f.Rt.hp > f.Rt.st.hp*0.5) d *= 0.5;
           if (XA.includes('quantum') && !c) d = 0;                          // Quantum Shield: only crits land
           if (XA.includes('dmgcap')) d = Math.min(d, f.Rt.st.hp*0.03);      // Damage Cap: ≤3% max HP per hit
+          if (f.hell && f.Rt.el) d = 0;                                     // v2.7: neutral damage is immune vs elemental foes
           let sd = null;
           if (f.q) { const Q = QUEEN_CFG, q = f.q;                         // v2.4「Thiên Đạo Bất Khả Nghịch」
             if (f.rng() < Q.dodge) { f.nums.push({ side: 'R', v: 0, miss: 1, life: 1, ox: (Math.random() - 0.5)*80 }); f.L.atk = 1; continue; } // ③ Evasion V
@@ -587,6 +632,7 @@
           if (f.q && f.q.rev && !f.q.revT) { f.q.revT = 1; break; } // her rebirth ends your combo
           if (XA.includes('absorb')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk); // Absorb
         }
+        if (!over && f.pet) over = petStrike(f);
         if (over) { end(over === 1); break; }
         if (f.q && !f.q.enr && f.Rt.hp < f.Rt.st.hp*0.5) { f.q.enr = true; f.Rt.st = Object.assign({}, f.Rt.st, { atk: f.Rt.st.atk*QUEEN_CFG.enrage }); bigBanner('🔥', T('qEnr'), '#ff6040'); flash('#ff3020', 0.5); } // ④
         if (f.mech && !f.mechDone && f.Rt.hp < f.Rt.st.hp*0.5) { f.mechDone = true; f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*f.mech[0]*hk); f.Rt.st = Object.assign({}, f.Rt.st, { atk: f.Rt.st.atk*f.mech[1] }); f.aBoost = 1;
@@ -597,8 +643,10 @@
         if (AF.includes('enrage')) f.enr *= 1.06; if (AF.includes('regen')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*0.03*hk);
         // right attacks (Twin Shadow also works for a PvP opponent)
         let over2 = 0, anyCrit = false;
-        for (const mul of ((f.Rt.pas || []).includes('multi') ? [1, 0.5] : [1])) {
-          let [d, c] = hitCalc(f.Rt.st, f.L.st, f.rng); d *= mul; if (c && AF.includes('crit')) d *= 1.2; d *= (f.enr || 1);
+        const stun = f.pet && f.pet.pas === 'stun' && f.rng() < 0.15; if (stun) f.nums.push({ side: 'R', v: 0, miss: 1, stun: 1, life: 1, ox: 0 });
+        for (const mul of (stun ? [] : (f.Rt.pas || []).includes('multi') ? [1, 0.5] : [1])) {
+          let [d, c] = hitCalc(f.Rt.st, f.L.st, f.rng); d *= mul; if (c && AF.includes('crit')) d *= 1.2; d *= (f.enr || 1); if (f.hell && f.Rt.el && f.pet) d *= elMult(f.Rt.el, f.pet.el); if (f.pet && (f.pet.pas === 'mist' || f.pet.pas === 'curse')) d *= 0.82; if (((f.kind === 'hall' && f.riftI > 0) || f.kind === 'avici' || (f.tower && f.Rt.el)) && f.rng() < 0.2) { d *= 2.2; c = true; } // v2.8 Karmic Strike (Halls II+): 20% of hits ×2.2
+          if (f.petShield > 0) { const a = Math.min(d, f.petShield); f.petShield -= a; d -= a; } if (f.pet && f.pet.pas === 'mirror') { f.Rt.hp -= d*0.25; f.nums.push({ side: 'R', v: d*0.25, el: 'light', life: 0.8, ox: 30 }); }
           if (mul === 1 && AF.includes('twin') && f.round % 3 === 0) d *= 2;
           d = pas(f, f.L, f.Rt, 'onTake', pas(f, f.Rt, f.L, 'onDeal', d, c), c);
           if (AF.includes('leech')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk);
@@ -619,16 +667,27 @@
   function end(leftWon){
     const f = fight; f.phase = 'end'; f.timer = 0; f.result = leftWon;
     if (f.kind !== 'pvp' && leftWon && f.B && S.bestiary && S.bestiary[f.B.id]) S.bestiary[f.B.id].k++;
-    if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : T('bossLoseHint')); } }
+    if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : f.hell ? T('hellLose') : T('bossLoseHint')); } }
     else { const iWon = (f.myRole === 'a') === leftWon; if (iWon) { S.pvpW++; save(); sfx.win(); } else sfx.lose(); bigBanner(iWon ? T('victory') : T('defeat'), `${leftWon ? f.L.name : f.Rt.name} 👑`, iWon ? '#ffd76a' : '#f44'); }
   }
   function finishFight(){
     const f = fight; fight = null; scene = 'world'; $('hud').classList.remove('dim'); $('fightUI').style.display = 'none'; $('fightHelp').style.display = 'none';
-    if (f.kind === 'boss') { me.x = GATE.x; me.y = GATE.y + 200; if (f.result) { S.stats.bossWins = (S.stats.bossWins || 0) + 1;
+    if (f.kind === 'boss') { me.x = GATE.x; me.y = GATE.y + 200; if (f.result) { S.stats.bossWins = (S.stats.bossWins || 0) + 1; setTimeout(checkTop, 100);
       if (f.B.queen) { const first = !S.queenDown; S.queenDown = 1; S.petUnlock = 1; if (f.tower && f.tower.owed) save(); else titleUp(true); if (first) setTimeout(() => { sfx.title(); flash('#fff8d8', 1.2);
         modal(`<h2 style="color:#ffe9a8">✴ ${T('qDownT')} ✴</h2><p class="muted"><i>${esc(T('qQuote'))}</i></p><p style="white-space:pre-line">${esc(T('qDown'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 1200); return; }
       if (f.B.id === 'finalmirror') { S.stats.finalWins = (S.stats.finalWins || 0) + 1; const first = !S.ended; S.ended = true; save(); if (first) { playEnding(() => titleUp(true)); return; } }
       titleUp(true); } }
+    else if (f.kind === 'avici') { const H = hellS(); const [x, y] = aviPos(); me.x = x; me.y = y + 230;
+      if (f.result) { ELEMENTS.forEach(e => H.souls[e] = (H.souls[e] || 0) + 1); if (!H.avici) { H.avici = 1; S.as = 'blackhole'; setTimeout(() => bigBanner('👑', T('tailGot'), '#ff3020'), 4500); setTimeout(() => { flash('#000', 1.4); sfx.title(); modal(`<h2 style="color:#ff7050">🕳 ${T('avDownT')} 🕳</h2><p style="white-space:pre-line">${esc(T('avDown'))}</p><div class="row"><button class="btn red" data-close>OK</button></div>`); }, 1200); } checkTop(); }
+      save(); Net.sendMe(meNet(), true); }
+    else if (f.kind === 'hmob' || f.kind === 'hall') { const H = hellS(); me.x = Math.max(me.x, me.x); // v2.7
+      if (f.kind === 'hall') { const [x, y] = f.gd ? guardPos(f.riftI) : hallPos(f.riftI); me.x = x; me.y = y + 220; }
+      if (f.result) { if (f.kind === 'hmob') { const M = HELL_MOBS[f.mob], n = Math.round(DUST_MOB(M)*(1 + HELL_REB.dust*hellCyc(S))); H.dust += n; H.kills = (H.kills || 0) + 1; floaters.push({ x: me.x, y: me.y, txt: '✨ ' + T('dustGot').replace('{n}', n), c: '#d8b8ff', life: 1.6 }); }
+        else { const el = f.Rt.el || 'fire', ns = Math.min(HELL_REB.soulMax, 1 + HELL_REB.souls*hellCyc(S)); H.souls[el] = (H.souls[el] || 0) + ns; sfx.title(); toast('🔥 ' + T('soulGot').replace('{e}', EL_ICO[el]) + (ns > 1 ? ' ×' + ns : ''), 5000);
+          H.hb = H.hb || {}; if (HALL_DUO[f.riftI]) H.hb[f.riftI] = (H.hb[f.riftI] || 0) | (f.gd ? 2 : 1); const done = !HALL_DUO[f.riftI] || H.hb[f.riftI] === 3;
+          if (!done && H.cl <= f.riftI) setTimeout(() => toast('⚔ ' + T('hallOneDown').replace('{n}', f.B[S.lang]), 5000), 1500);
+          if (done && H.cl <= f.riftI) { H.cl = f.riftI + 1; if (H.cl === 1) setTimeout(() => { bigBanner('😈', T('hornGot'), '#ff4030'); flash('#300', 0.6); }, 4200); const sa = 'star' + H.cl; if (byId(AURA_SKINS, sa)) { S.as = sa; setTimeout(() => toast('✨ ' + T('starGot') + ': ' + byId(AURA_SKINS, sa)[S.lang], 6000), 2600); } setTimeout(() => { flash('#ff6020', 1); bigBanner('🔥 ' + T('hallFirst'), HALLS[f.riftI][S.lang], '#ffb060', '', T('hallCapUp').replace('{n}', petCap(S))); }, 900); } } }
+      save(); Net.sendMe(meNet(), true); }
     else if (f.kind === 'hg') { const i = f.riftI, q = HELL_GATE.guards[i]; me.x = HELL_GATE.x + q.dx; me.y = HELL_GATE.y + q.dy - 200;
       if (f.result) { S.hg = S.hg || [0, 0]; S.hg[i] = 1; sfx.title(); toast('☠ ' + T('hgFirst').replace('{n}', f.B[S.lang]) + (S.hg.every(x => x) ? '' : ' ' + T('hgOneLeft')), 6000);
         if (S.hg.every(x => x) && !S.hgOpen) { S.hgOpen = 1; setTimeout(() => { flash('#ff2010', 1); sfx.transform(); bigBanner('🔥', T('hgOpenT'), '#ff5030');
@@ -734,6 +793,7 @@
   let saveT = 0, lbT = 0, announcedEv = -1; const roamFx = {}; const mirrorCh = { fx: {}, seed: 9 };
   // ---------------- v2.1 Hư Tinh Đảo ----------------
   const onXeno = () => S.xenoOpen && xenoOn(me.x, me.y);
+  const onHell = () => !!S.hgOpen && hellOn(me.x, me.y, S);
   let xenoRes = 1;
   function xenoTick(dt){
     if (scene !== 'world' || !onXeno()) return; S.xeno = S.xeno || { lv: 0, xp: 0 };
@@ -744,6 +804,57 @@
     if (up) { sfx.lvl(); floaters.push({ x: me.x, y: me.y, txt: '🛸 ' + T('xenoLv').replace('{n}', S.xeno.lv), c: '#7ff8ff', life: 1.6 }); toast('🛸 ' + T('xenoUp').replace('{n}', S.xeno.lv), 3000); save(); Net.sendMe(meNet(), true); }
   }
   const xenoAbs = ([a, b]) => [XENO.x + a, XENO.y + b];
+  // ---------------- v2.7 Map 3 · Địa Ngục ----------------
+  const hallPos = i => [hellMidX(hallY(i)) + (HALL_DUO[i] ? 170 : 0), hallY(i) - 90], guardPos = i => [hellMidX(hallY(i)) - 200, hallY(i) - 40], aviPos = () => [hellMidX(aviciY()), aviciY() - 90], altarPos = () => [hellMidX(hallY(0)) + 330, hallY(0) + 140], wheelPos = () => [hellMidX(hallY(4)) - 330, hallY(4) + 140], sealPos = i => [hellMidX(hallY(i) + HELL.plaza), hallY(i) + HELL.plaza - 30];
+  const inPlaza = (x, y) => { for (let i = 0; i < HELL.halls; i++) if (Math.hypot(x - hellMidX(hallY(i)), (y - hallY(i))*1.3) < HELL.plaza + 40) return true; return y < HELL.y0 + 420; }; // safe zones: halls + Nại Hà bridge
+  let encT = 0; const petPos = { x: 0, y: 0 };
+  function hellTick(dt){
+    const el = $('hEnc'), on = scene === 'world' && onHell(); if (el.style.display !== (on ? 'block' : 'none')) el.style.display = on ? 'block' : 'none';
+    if (!on) return; const H = hellS(), safe = inPlaza(me.x, me.y);
+    if (!safe) H.enc = Math.min(100, H.enc + (me.moving ? ENC.move : ENC.idle)*dt);
+    encT += dt; if (encT >= 1) { encT = 0; if (!safe && (H.enc >= 100 || Math.random() < Math.pow(H.enc/100, ENC.pow)*ENC.k)) { H.enc = 0; startHellMob(); } }
+    const w = Math.round(H.enc), html = `⚠ ${T('enc')} <span class="encBar"><i style="width:${w}%"></i></span> ${w}% · ✨ ${fmt(H.dust)}`; if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+  function hellEnter(){ me.x = hellMidX(HELL.y0 + 160); me.y = HELL.y0 + 160; hellS(); sfx.transform(); flash('#ff3010', 0.9); bigBanner('🔥 ' + T('hellName'), T('hellIntro'), '#ff6040'); Net.sendMe(meNet(), true); }
+  function hellLeave(){ me.x = HELL_GATE.x; me.y = HELL_GATE.y + 260; sfx.transform(); flash('#ff3010', 0.5); Net.sendMe(meNet(), true); }
+  function hellZone(){ let z = 0; for (let i = 0; i < HELL.open; i++) if (me.y > hallY(i) - HELL.gap*0.6) z = i; return z; }
+  function petFight(){ const H = hellS(), id = H.pet, P = id && PETS[id]; if (!P) return null; const o = H.pets[id] || { lv: 1, dup: 0 }; return { id, el: P.el, pas: P.pas, lv: o.lv, dup: o.dup }; }
+  function startHellMob(){ const hall = HALLS[hellZone()],  ids = hall.mobs, M = HELL_MOBS[ids[Math.floor(Math.random()*ids.length)]];
+    const st = Object.assign({}, F.boss(HELL_G)); const zi = hellZone(), cy = 1 + HELL_REB.stat*hellCyc(S); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*M.k*HALL_MOB_MULT[zi]*cy;
+    const B = { id: M.id, en: M.en, vi: M.vi, hue: M.hue, intro: { en: [T('encHit')], vi: [T('encHit')] } };
+    beginBossFight({ kind: 'hmob', g: S.t, B, st, form: 6, jump: 0, el: hall.el && hall.el !== 'mixed' ? hall.el : null, mob: M.id }); fight.transformed = true; fight.mech = null; fight.Rt.name = M[S.lang]; }
+  function startHall(i, gd){ const hall = HALLS[i], duo = HALL_DUO[i], B = gd ? Object.assign({ hell: 1, hue: 0, intro: { en: [T('hallGuard')], vi: [T('hallGuard')] } }, duo.guard) : HELL_KINGS[hall.king], st = Object.assign({}, F.boss(HELL_G));
+    const m = HALL_MULT[i]*(gd ? GUARD_MULT[i] : 1)*(1 + HELL_REB.stat*hellCyc(S)); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*m; const el = gd ? duo.guard.el : hall.el;
+    beginBossFight({ kind: 'hall', i, g: S.t, B, st, form: 12, jump: 1, el: el === 'rot' ? EL_ROT[0] : el, bp: { pas: B.pas.slice(), prank: Object.fromEntries(B.pas.map(k => [k, PASSIVE_RANK_MAX])) } }); fight.gd = !!gd; if (el === 'rot') fight.rot = 1;
+    fight.Rt.name = B[S.lang] + (hellCyc(S) ? ' · ' + T('hellCyc').replace('{n}', hellCyc(S)) : ''); fight.intro = [`🔥 ${hall[S.lang]}`].concat(fight.intro); }
+  function openAltar(){ const H = hellS(), els = Object.keys(SOUL_POOL).filter(e => (H.souls[e] || 0) > 0 || SOUL_POOL[e].some(id => H.pets[id]));
+    const block = e => `<div class="petRow" style="border-color:${EL_COL[e]}"><div style="flex:1;text-align:left"><b style="color:${EL_COL[e]}">${EL_ICO[e]} ${T('soul')}: ${H.souls[e] || 0}</b><br>${SOUL_POOL[e].map(id => `<span class="chip" style="border-color:${EL_COL[e]}">${PETS[id][S.lang]}${H.pets[id] ? ' ✓ +' + (H.pets[id].dup || 0) + '%' : ''}</span>`).join(' · ')}</div>
+      ${(H.souls[e] || 0) > 0 ? `<button class="btn gold" data-sum="${e}">${T('summon')} ×1</button>` : ''}</div>`;
+    modal(`<h2>🕯 ${T('altar')}</h2>${els.length ? els.map(block).join('') : `<p class="muted">${T('summonNo')}</p>`}<div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
+    document.querySelectorAll('[data-sum]').forEach(b => b.onclick = () => { const e = b.dataset.sum; H.souls[e]--; const pool = SOUL_POOL[e], id = pool[Math.floor(Math.random()*pool.length)], P = PETS[id], had = H.pets[id];
+      if (had) { had.dup = Math.min(PET_DUP_MAX, (had.dup || 0) + 1); toast('🐾 ' + T('dupPet').replace('{n}', P[S.lang]).replace('{p}', had.dup), 5000); }
+      else { H.pets[id] = { lv: 1, dup: 0 }; if (!H.pet) H.pet = id; flash('#ffb060', 0.9); sfx.title(); bigBanner('🐾 ' + T('newPet'), `${EL_ICO[P.el]} ${P[S.lang]}`, EL_COL[P.el]); }
+      save(); Net.sendMe(meNet(), true); openAltar(); }); }
+  function startAvici(){ const st = Object.assign({}, F.boss(HELL_G)); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*AVICI.mult*(1 + HELL_REB.stat*hellCyc(S));
+    beginBossFight({ kind: 'avici', g: S.t, B: AVICI, st, form: 12, jump: 2, el: AVICI.phases[0], bp: { pas: AVICI.pas.slice(), prank: Object.fromEntries(AVICI.pas.map(k => [k, PASSIVE_RANK_MAX])) } });
+    fight.av = { ph: 0, rev: false }; fight.Rt.name = AVICI[S.lang]; fight.intro = [`🕳 ${T('avName')}`].concat(fight.intro); }
+  function checkTop(){ // v2.9: the highest point of this version → "await the next update" (once per version)
+    const H = S.hell || {}; if (!H.avici || towerFloor(S.t) <= TOWER_TOP || S.topSeen === GAME_VERSION) return; S.topSeen = GAME_VERSION; save();
+    setTimeout(() => { flash('#ffe8a0', 1.2); sfx.title(); modal(`<h2 style="color:#ffe8a0">🏔 ${T('topT')}</h2><p>${esc(T('topD'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 2500); }
+  function openWheel(){ const H = hellS(), n = (H.cyc || 0) + 1;
+    modal(`<h2>☸ ${T('hellReb')}</h2><p>${esc(T('hellRebD'))}</p>${H.cyc ? `<p class="muted">${T('hellCyc').replace('{n}', H.cyc)}</p>` : ''}<div class="row"><button class="btn red" id="doReb">${T('hellRebGo').replace('{n}', n)}</button><button class="btn" data-close>${T('close')}</button></div>`);
+    $('doReb').onclick = () => { H.cyc = n; save(); closeModal(); me.x = hellMidX(HELL.y0 + 160); me.y = HELL.y0 + 160; flash('#ff2010', 1); sfx.transform(); bigBanner('☸ ' + T('hellReb'), T('hellCyc').replace('{n}', n), '#ff6040'); Net.sendMe(meNet(), true); }; }
+  function openPets(){ const H = hellS(), cap = petCap(S), ids = Object.keys(H.pets);
+    const row = id => { const P = PETS[id], o = H.pets[id], need = PET_NEED(o.lv), ttl = petTitle(o.lv)[S.lang];
+      return `<div class="petRow" style="border-color:${EL_COL[P.el]}"><canvas class="petCv" data-id="${id}" width="96" height="80"></canvas><div style="flex:1;text-align:left">
+        <b style="color:${EL_COL[P.el]}">${EL_ICO[P.el]} ${P[S.lang]}</b> <small class="muted">· ${ttl}</small><br><small>Lv ${o.lv} / ${cap} · ${T('petDup')} +${o.dup || 0}% · ${T('elStrike')} ×${(elRatio(o.lv)*(1 + (o.dup || 0)/100)).toFixed(2)}</small><br>
+        <small class="muted">${T('petPas')}: ${esc(P.pd[S.lang])}</small><br>
+        <button class="btn" data-use="${id}" ${H.pet === id ? 'disabled' : ''}>${H.pet === id ? T('petUsing') : T('petUse')}</button>
+        <button class="btn gold" data-up="${id}" data-n="1" ${o.lv >= cap || H.dust < need ? 'disabled' : ''}>${T('petUp')} (${fmt(need)} ✨)</button>
+        <button class="btn" data-up="${id}" data-n="999" ${o.lv >= cap || H.dust < need ? 'disabled' : ''}>${T('petMax')}</button>${o.lv >= cap ? ` <small class="muted">${T('petCapHit')}</small>` : ''}</div></div>`; };
+    modal(`<h2>🐾 ${T('pets')}</h2><p>✨ ${T('dust')}: <b>${fmt(H.dust)}</b> · ${T('soul')}: ${ELEMENTS.filter(e => H.souls[e]).map(e => EL_ICO[e] + ' ' + H.souls[e]).join(' · ') || 0}</p>${ids.length ? ids.map(row).join('') : `<p class="muted">${T('petNone')}</p>`}<div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
+    document.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { H.pet = b.dataset.use; save(); Net.sendMe(meNet(), true); openPets(); });
+    document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const o = H.pets[b.dataset.up]; let n = +b.dataset.n; while (n-- > 0 && o.lv < cap && H.dust >= PET_NEED(o.lv)) { H.dust -= PET_NEED(o.lv); o.lv++; } sfx.lvl(); save(); Net.sendMe(meNet(), true); openPets(); });
+    const t0 = performance.now(); const anim = () => { const cvs = document.querySelectorAll('.petCv'); if (!cvs.length) return; cvs.forEach(c => { const x = c.getContext('2d'), o = H.pets[c.dataset.id]; x.clearRect(0, 0, 96, 80); R.pet(x, c.dataset.id, 48, 72, 70, (performance.now() - t0)/1000, o.lv); }); requestAnimationFrame(anim); }; anim(); }
   function xenoTargetIdx(where){ const xs = S.xs || 0; if (where === 'gate') return xs === 0 ? 0 : -1; if (where === 'spire') return xs >= 5 ? 5 : -2; return Math.max(1, Math.min(xs, 4)); }
   const xenoReady = i => Date.now() >= ((S.xcd || {})[i] || 0);
   function xenoRewardText(r){ if (r === 'open') return T('xenoOpen'); if (r === 'slot') return '✦ ' + T('xenoSlot'); if (r === 'aura') return '🎭 ' + byId(AURA_SKINS, 'xenoaura')[S.lang] + ' · ' + byId(NICKS, 'visitor')[S.lang];
@@ -756,6 +867,7 @@
   function startXeno(i){ const B = XENO_BOSSES[i], st = F.boss(B.ref);
     beginBossFight({ kind: 'xeno', i, g: S.t, mechG: B.ref, B, st, form: 11, jump: 1 }); }
   function canStand(x, y){
+    if (S.hgOpen && hellOn(x, y, S)) return true; // v2.7 Map 3
     if (Math.abs(x) <= R.WORLD && Math.abs(y) <= R.WORLD) return true;
     if (S.xenoOpen) { if (Math.abs(x - XENO.x) <= XENO.road && y <= -R.WORLD + 200 && y >= XENO.y + 1600) return true; if (xenoOn(x, y)) return true; } // v2.1 bridge + Xeno Isle
     if (!S.sanctOpen) return false;
@@ -771,7 +883,7 @@
     if (me.moving) { const sp = F.speed(S.t); me.x += dx/Math.max(1, m)*sp*dt; me.y += dy/Math.max(1, m)*sp*dt; S.stats.dist = (S.stats.dist || 0) + sp*dt*Math.min(1, m); if (Math.abs(dx) > 0.1) me.face = dx > 0 ? 1 : -1; me.phase += dt*11; }
     if (!canStand(me.x, me.y)) { if (canStand(me.x, prevY)) me.y = prevY; else if (canStand(prevX, me.y)) me.x = prevX; else { me.x = prevX; me.y = prevY; } }
     if (!canStand(me.x, me.y)) { me.x = Math.max(-R.WORLD, Math.min(R.WORLD, me.x)); me.y = Math.max(-R.WORLD, Math.min(R.WORLD, me.y)); }
-    xenoTick(dt);
+    xenoTick(dt); hellTick(dt);
     gainXP(dt);
     // discoveries
     WELLS.forEach(([x, y], i) => { if (!S.wells.includes(i) && Math.hypot(me.x - x, me.y - y) < 80) { S.wells.push(i); save(); sfx.find(); toast('💧 ' + T('wellFound')); } });
@@ -794,13 +906,14 @@
       const offMap = Math.abs(me.x) > R.WORLD || Math.abs(me.y) > R.WORLD, nearGate = S.xenoOpen && Math.hypot(me.x - XENO.gate[0], me.y - XENO.gate[1]) < 260;
       const mode = S.xenoOpen && me.y < -R.WORLD && offMap ? 'back' : nearGate ? 'go' : '', b = $('xenoBtn');
       if (b.style.display !== (mode ? 'block' : 'none')) b.style.display = mode ? 'block' : 'none'; if (mode) { const l = mode === 'back' ? T('xenoBack') : T('xenoGo'); if (b.textContent !== l) b.textContent = l; b.dataset.m = mode; } }
+    { const b = $('hellBtn'), on = onHell(), cm = $('capMsg'); if (cm.style.visibility !== (on ? 'hidden' : '')) cm.style.visibility = on ? 'hidden' : ''; if (b.style.display !== (on ? 'block' : 'none')) { b.style.display = on ? 'block' : 'none'; b.textContent = '🔥 ' + T('hellBack'); } } // v2.7
     RIFTS.forEach(([x, y], i) => { S.riftSeen = S.riftSeen || []; if (!S.riftSeen.includes(i) && Math.hypot(me.x - x, me.y - y) < 700) { S.riftSeen.push(i); save(); } });
     // others
     for (const id in others) { const o = others[id]; const ox = o.x, oy = o.y; o.x += (o.tx - o.x)*Math.min(1, dt*10); o.y += (o.ty - o.y)*Math.min(1, dt*10);
       o.moving = !!o.mv; o.face = o.f; if (o.moving) o.phase = (o.phase||0) + dt*11; }
     Net.sendMe(meNet());
-    if (S.trans && S.transRate > 0) { S.Ef = (S.Ef || 0) + S.transRate/3600*dt*(me.moving ? 1 : TRANS.stand); if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } } // v2.2 Essence flows with aura
-    { const el = $('hTrans'), txt = S.trans ? T('transHud').replace('{x}', fmt(S.transRate*(me.moving ? 1 : TRANS.stand))) + ` · 💠 ${fmt(S.E)}` : ''; if (el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? 'block' : 'none'; } }
+    if (S.trans && transEff(S) > 0) { S.Ef = (S.Ef || 0) + transEff(S)/3600*dt*(me.moving ? 1 : TRANS.stand); if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } } // v2.2 Essence flows with aura
+    { const el = $('hTrans'), txt = S.trans ? T('transHud').replace('{x}', fmt(transEff(S)*(me.moving ? 1 : TRANS.stand))) + ` · 💠 ${fmt(S.E)}` : ''; if (el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? 'block' : 'none'; } }
     { const [ax, ay] = xenoAbs(XENO_SPOTS.core), show = !S.trans && onXeno() && Math.hypot(me.x - ax, me.y - ay) < 420, b = $('transBtn'); if (b.style.display !== (show ? 'block' : 'none')) { b.style.display = show ? 'block' : 'none'; b.textContent = T('transDo'); } }
     S.playSec += dt; saveT += dt; lbT += dt;
     if (saveT > 5) { saveT = 0; save(); } if (lbT > 20) { lbT = 0; pushLB(); }
@@ -848,6 +961,23 @@
         list.push({ y, f: () => { const [sx, sy] = w2s(x, y), st = sanctState(sym), B = sanctBossOf(sym), key = cur === 2 ? 'nm_' + sym.id : B.id, nk = nmTier(S, sym.id) + 1;
           const sub = cur === 2 && st === 'locked' ? T('nmDragonLocked').replace('{n}', ROMAN(nk)) : st === 'locked' ? (S.best < SANCTUM.unlockTitle ? T('sanctLocked') : T('sanctDragonLocked')) : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.sanctCD[key] - Date.now())) : (cur === 2 ? '👁 ' + T('nmTier').replace('{n}', ROMAN(nk)) + ' · ' : '') + (B.trait ? TRAITS[B.trait].ico + ' ' + TRAITS[B.trait][S.lang] + ' · ' : '') + ['☠☠☠', '☠☠', '☠', '✓'][sanctThreat(sym)] + ' ' + T('threat')[sanctThreat(sym)];
           R.sanctumPedestal(ctx, sx, sy, cam.z, time, sym.id, st === 'cd' && cur !== 2 && S.sanct[key] ? 'done' : st, B[S.lang], sub, cur); } }); } }
+    if (S.hgOpen && cam.y > HELL.y0 - 900) { const lim = hellLimitY(S), H_ = hellS(); // v2.7 Map 3 · Địa Ngục
+      list.push({ y: -1e9 - 5, f: () => R.hellBackdrop(ctx, w2s, cam.z, cam.y, time, W, H, lim) });
+      for (let i = 0; i < HELL.halls; i++) { const hy = hallY(i), mx = hellMidX(hy); if (hy - 400 > lim + 500 || !vis(mx, hy, 700)) continue; const hall = HALLS[i], K = HELL_KINGS[hall.king], sealed = i >= HELL.open || i > H_.cl;
+        list.push({ y: hy - 330, f: () => { const [sx, sy] = w2s(mx, hy - 330); R.hellThrone(ctx, sx, sy, cam.z, time, hall[S.lang], sealed ? T('hallSealed') : '', sealed); } });
+        if (!sealed && HALL_DUO[i]) { const G = HALL_DUO[i].guard, [gx, gy] = guardPos(i), dn = ((H_.hb || {})[i] || 0) & 2; list.push({ y: gy, f: () => { const [sx, sy] = w2s(gx, gy), sz = 125*cam.z; R.elemAura(ctx, sx, sy, sz, time + 1, G.el, false); ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1); if (dn) ctx.globalAlpha = 0.55;
+          R.boss(ctx, G.id, 0, 0, sz, time + 2, { hue: 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore(); ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 12*cam.z)}px ${FONT}`; ctx.fillStyle = EL_COL[G.el]; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText(`${EL_ICO[G.el]} ${G[S.lang]}${dn ? ' · ✓' : ''}`, sx, sy + 22*cam.z); ctx.shadowBlur = 0; } }); }
+        if (!sealed && K) { const [bx, by] = hallPos(i); list.push({ y: by, f: () => { const [sx, sy] = w2s(bx, by), sz = 150*cam.z, hel = hall.el === 'rot' ? EL_ROT[Math.floor(time/3) % 5] : hall.el; if (hel && R.elemAura) R.elemAura(ctx, sx, sy, sz, time, hel, true); else R.bossAura(ctx, sx, sy, sz, time, 10, 0); ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1);
+          R.boss(ctx, K.id, 0, 0, sz, time, { hue: K.hue, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();
+          ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.fillStyle = '#ff8a60'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText(`🔥 ${K[S.lang]}${i < H_.cl ? ' · ✓' : ''}`, sx, sy + 24*cam.z); ctx.shadowBlur = 0; } }); } }
+      { const ay = aviciY(), [ax, aby] = aviPos(); if (vis(hellMidX(ay), ay, 900) && H_.cl >= HELL.halls - 1) list.push({ y: aby, f: () => { const [sx, sy] = w2s(hellMidX(ay), ay); R.aviciPit(ctx, sx, sy, cam.z, time, H_.cl >= HELL.halls, !!H_.avici, `🕳 ${T('avName')}`, H_.cl >= HELL.halls ? AVICI[S.lang] + (H_.avici ? ' · ✓' : '') : T('avLock'));
+        if (H_.cl >= HELL.halls) { const [bx, by] = w2s(ax, aby), sz = 175*cam.z; R.elemAura(ctx, bx, by, sz, time, ['water', 'fire', 'thunder', 'dark'][Math.floor(time/2.5) % 4], true); ctx.save(); ctx.translate(bx, by); ctx.scale(-1, 1); R.boss(ctx, AVICI.id, 0, 0, sz, time, { hue: 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore(); } } }); }
+      { const [wx, wy] = wheelPos(); if (H_.cl >= HELL_REB.needCl && vis(wx, wy)) list.push({ y: wy, f: () => { const [sx, sy] = w2s(wx, wy); R.hellWheel(ctx, sx, sy, cam.z, time, `☸ ${T('hellReb')}${H_.cyc ? ' · ' + T('hellCyc').replace('{n}', H_.cyc) : ''}`); } }); }
+      { const [ax, ay] = altarPos(); if (vis(ax, ay)) list.push({ y: ay, f: () => { const [sx, sy] = w2s(ax, ay); const ns = ELEMENTS.reduce((a, e) => a + (H_.souls[e] || 0), 0); R.hellAltar(ctx, sx, sy, cam.z, time, ns, `🕯 ${T('altar')} · ${T('soul')} ${ns}`); } }); }
+      if (H_.cl < HELL.halls) { const [cx, cy] = sealPos(Math.min(HELL.open - 1, H_.cl)); if (vis(cx, cy, 900)) list.push({ y: cy + 60, f: () => { const hw = 1250, [l1, ly] = w2s(cx - hw, cy + 40), [r1] = w2s(cx + hw, cy + 40);
+        ctx.strokeStyle = '#8a8080'; ctx.lineWidth = 6*cam.z; for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.moveTo(l1, ly + k*16*cam.z); ctx.quadraticCurveTo((l1 + r1)/2, ly + (40 + k*16)*cam.z, r1, ly + k*16*cam.z); ctx.stroke(); }
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,40,20,${0.35 + 0.2*Math.sin(time*3)})`; ctx.lineWidth = 14*cam.z; ctx.beginPath(); ctx.moveTo(l1, ly + 8*cam.z); ctx.quadraticCurveTo((l1 + r1)/2, ly + 48*cam.z, r1, ly + 8*cam.z); ctx.stroke(); ctx.restore();
+        ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.fillStyle = '#c99'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('🔒 ' + (H_.cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), (l1 + r1)/2, ly + 80*cam.z); ctx.shadowBlur = 0; } }); } }
     if (S.best >= MAX_TITLE && vis(HELL_GATE.x, HELL_GATE.y, 700)) { const hg = HELL_GATE; // v2.5 Quỷ Môn Quan + its two skull-aura guardians
       list.push({ y: hg.y - 60, f: () => { const [sx, sy] = w2s(hg.x, hg.y); R.hellGate(ctx, sx, sy, cam.z, time, !!S.hgOpen, `☠ ${T('hgName')}`, S.hgOpen ? T('hgSoon') : S.queenDown ? T('hgSub') : T('hgLocked')); } });
       hg.guards.forEach((q, i) => { if (hgDown(i)) return; const B = q.B(), x = hg.x + q.dx, y = hg.y + q.dy; list.push({ y, f: () => { const [sx, sy] = w2s(x, y), sz = 135*cam.z;
@@ -859,9 +989,13 @@
       R.mirrorGate(ctx, sx, sy, cam.z, time, rd, `🪞 ${T('mirrorGate')}`, rd ? T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : T('mirrorCD').replace('{t}', mmss(S.mirrorCD - Date.now())), mirrorCh); } });
     const evw = eventAt(Date.now()); if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
     if (vis(GATE.x, GATE.y, 500)) list.push({ y: GATE.y, f: () => { const [sx, sy] = w2s(GATE.x, GATE.y); R.gate(ctx, sx, sy, cam.z, time, capped()); } });
-    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y)) continue; list.push({ y: o.y, f: () => { const [sx, sy] = w2s(o.x, o.y); if (o.xl) R.xenoAura(ctx, sx, sy, cam.z*1.25, o.xl, time); R.character(ctx, sx, sy, cam.z*1.25, o, time); nameTag(sx, sy, o.n, o.t, false, o.nk); } }); }
-    list.push({ y: me.y, f: () => { const [sx, sy] = w2s(me.x, me.y); if ((S.xeno || {}).lv) R.xenoAura(ctx, sx, sy, cam.z*1.25, S.xeno.lv, time); R.character(ctx, sx, sy, cam.z*1.25, Object.assign(me, { t: S.t, sk: S.sk, as: S.as }), time); nameTag(sx, sy, S.name, S.t, true, S.nk); } });
+    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || !o.pt || !petsUnlocked()) continue; /* no pet spoilers before you own one */ const px = o.x - (o.f || 1)*70, py = o.y + 6; list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.petField(ctx, o.pt, sx, sy, 58*cam.z, time + 2, o.pl); } }); } // v2.7 pets
+    { const pid = (S.hell || {}).pet; if (pid) { const tx = me.x - me.face*70, ty = me.y + 6; petPos.x += (tx - petPos.x)*Math.min(1, dt*5); petPos.y += (ty - petPos.y)*Math.min(1, dt*5); if (Math.hypot(petPos.x - tx, petPos.y - ty) > 600) { petPos.x = tx; petPos.y = ty; }
+      list.push({ y: petPos.y, f: () => { const [sx, sy] = w2s(petPos.x, petPos.y); R.petField(ctx, pid, sx, sy, 58*cam.z, time, ((S.hell.pets || {})[pid] || {}).lv || 1); } }); } }
+    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y)) continue; list.push({ y: o.y, f: () => { const [sx, sy] = w2s(o.x, o.y); if (o.xl) R.xenoAura(ctx, sx, sy, cam.z*1.25, o.xl, time); o.horn = o.hn || 0; o.tail = !!o.tl; R.character(ctx, sx, sy, cam.z*1.25, o, time); nameTag(sx, sy, o.n, o.t, false, o.nk); } }); }
+    list.push({ y: me.y, f: () => { const [sx, sy] = w2s(me.x, me.y); if ((S.xeno || {}).lv) R.xenoAura(ctx, sx, sy, cam.z*1.25, S.xeno.lv, time); R.character(ctx, sx, sy, cam.z*1.25, Object.assign(me, { t: S.t, sk: S.sk, as: S.as, horn: hornLv(), tail: tailOn() }), time); nameTag(sx, sy, S.name, S.t, true, S.nk); } });
     list.sort((a, b) => a.y - b.y); list.forEach(o => o.f());
+    if (onHell()) { ctx.restore(); ctx.save(); R.hellOverlay(ctx, W, H, time, hellDepth(me.y)); } // v2.7 heat
     // floaters
     floaters = floaters.filter(f => (f.life -= dt) > 0); ctx.textAlign = 'center'; ctx.font = `bold 14px ${FONT}`;
     for (const f of floaters) { const [sx, sy] = w2s(f.x, f.y); ctx.fillStyle = f.c; ctx.globalAlpha = Math.min(1, f.life); ctx.fillText(f.txt, sx, sy - 110*cam.z - (1.2 - f.life)*40); } ctx.globalAlpha = 1;
@@ -942,6 +1076,7 @@
       ctx.save(); ctx.globalAlpha *= 1; R.bossAura(ctx, rx + lunge, floorY, S_, time, f.form, Math.max(f.aBoost, f.towerBoost || 0)); ctx.restore();
       if (f.q) Object.assign(f.Rt.fx, { qs: f.q.shield/f.q.shieldMax, qe: f.q.enr ? 1 : 0, qr: f.q.rev ? 1 : 0 });
       if (f.kind === 'hg') R.skullAura(ctx, rx + lunge, floorY, S_, time, f.riftI ? 130 : 0); // v2.5 skull aura in the fight too
+      if (f.hell && f.Rt.el && R.elemAura) R.elemAura(ctx, rx + lunge, floorY, S_, time, f.Rt.el, f.kind === 'hall'); // v2.8
       R.boss(ctx, f.B.id, rx + lunge, floorY, S_, time, { hue: f.hue, hurt: f.Rt.hurt, atk: f.Rt.atk, g: f.g, target: [lx - rx, -S_*0.3], fx: f.Rt.fx }); }
       ctx.globalAlpha = 1;
       if (f.Rt.hurt > 0) burn(rx, floorY - S_*0.5, S_*0.3);
@@ -950,7 +1085,8 @@
       R.character(ctx, rx - (f.Rt.atk > 0 ? f.Rt.atk*30 : 0), floorY, sc*1.3, { t: f.Rt.t, moving: false, fx: f.Rt.fx, face: -1, seed: 2, sk: f.Rt.sk, as: f.Rt.as }, time);
     }
     // left = player / challenger
-    R.character(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0), floorY, sc*1.3, { t: f.L.t, moving: false, fx: f.L.fx, face: 1, seed: 1, sk: f.L.sk, as: f.L.as }, time);
+    R.character(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0), floorY, sc*1.3, { t: f.L.t, moving: false, fx: f.L.fx, face: 1, seed: 1, sk: f.L.sk, as: f.L.as, horn: f.kind === 'pvp' ? 0 : hornLv(), tail: f.kind !== 'pvp' && tailOn() }, time);
+    if (f.pet) R.petField(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, 80*sc, time, f.pet.lv); // v2.7 pet fights beside you
     if (f.L.hurt > 0) { ctx.fillStyle = 'rgba(255,0,0,0.12)'; ctx.fillRect(0, 0, W, H); }
     // beams
     f.beams = f.beams.filter(b => (b.life -= dt) > 0);
@@ -963,8 +1099,8 @@
     ctx.restore();
     // numbers
     f.nums = f.nums.filter(n => (n.life -= dt) > 0); ctx.textAlign = 'center';
-    for (const n of f.nums) { const x = n.side === 'R' ? rx : lx; ctx.font = `bold ${(n.crit ? 30 : 20)*Math.max(0.8, sc)}px ${FONT}`; ctx.fillStyle = n.crit ? '#ffcc33' : (n.side === 'L' ? '#ff5050' : '#fff');
-      ctx.globalAlpha = Math.min(1, n.life*2); ctx.fillText(n.miss ? T('qMiss') : n.rev ? '🔥 ' + Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt)) + '%' : n.imm ? T('immune') : (n.crit ? '✴' : '') + fmt(n.v), x + (n.ox||0), floorY - 200*sc - (1 - n.life)*60); } ctx.globalAlpha = 1;
+    for (const n of f.nums) { const x = n.side === 'R' ? rx : lx; ctx.font = `bold ${(n.crit ? 30 : 20)*Math.max(0.8, sc)}px ${FONT}`; ctx.fillStyle = n.el ? EL_COL[n.el] : n.crit ? '#ffcc33' : (n.side === 'L' ? '#ff5050' : '#fff');
+      ctx.globalAlpha = Math.min(1, n.life*2); ctx.fillText(n.elc ? EL_ICO[n.elc] + ' ' + T('elRot') : n.stun ? T('stunned') : n.miss ? T('qMiss') : n.rev ? '🔥 ' + Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt)) + '%' : n.imm ? T('immune') : (n.el ? EL_ICO[n.el] : '') + (n.crit ? '✴' : '') + fmt(n.v), x + (n.ox||0), floorY - 200*sc - (1 - n.life)*60); } ctx.globalAlpha = 1;
     // vignette + flicker for boss
     if (boss) { const vg = ctx.createRadialGradient(W*0.5, H*0.55, Math.min(W, H)*0.2, W*0.5, H*0.55, Math.max(W, H)*0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.92)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
       if (Math.random() < 0.02) { ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, H); }
@@ -976,6 +1112,7 @@
     // v1.8 affix chips
     { const chips = []; if (f.kind !== 'pvp' && f.B && f.B.trait && TRAITS[f.B.trait]) { const TT = TRAITS[f.B.trait]; chips.push([`${TT.ico} ${TT[S.lang]}`, '#ffb020', 'rgba(50,30,0,0.8)']); }
       (f.aff || []).forEach(id => { const A = AFFIXES.find(a => a.id === id) || XAFFIXES.find(a => a.id === id); if (A) chips.push([`${A.ico} ${A[S.lang]}`, XAFFIXES.includes(A) ? '#40f0ff' : '#ff5060', XAFFIXES.includes(A) ? 'rgba(0,25,40,0.8)' : 'rgba(40,0,10,0.75)']); });
+      if (f.hell && f.Rt.el) chips.push([`${EL_ICO[f.Rt.el]} ${T('petEl')} · ${T('immune')} 👊`, EL_COL[f.Rt.el], 'rgba(0,0,0,0.75)']); // v2.8
       if (f.q) { chips.push([`✴ ${T('qPassive')} · ${T('qName')}`, '#ffd040', 'rgba(50,35,0,0.85)']); chips.push([`🛡 ${T('qShield')} ${Math.round(Math.max(0, f.q.shield/f.q.shieldMax)*100)}%`, '#ffe9a8', 'rgba(40,30,0,0.8)']);
         chips.push([`🧠 ${T('qAdapt').replace('{p}', Math.round(f.q.adapt*100))}`, '#c0a0ff', 'rgba(25,0,40,0.8)']); chips.push([`💨 ${T('qDodge')}`, '#a0e0ff', 'rgba(0,25,40,0.8)']);
         chips.push([`🔥 ${T('qEnr')}${f.q.enr ? ' ✓' : ''}`, '#ff8060', 'rgba(40,10,0,0.8)']); chips.push([`♾ ${T('qRev')}${f.q.rev ? ' ✓' : ''}`, '#ffe9a8', 'rgba(40,30,0,0.8)']); }

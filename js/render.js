@@ -137,11 +137,15 @@ const R = (() => {
   }
 
   // ch: { parts:[], lastLight, ... } per-character fx state
+  // v2.6 Settings → Aura effects: Low — keeps the flame + colour, drops rays/wings/orbits/particles (weak devices, crowded rooms)
+  const LOW_OFF = { rays: 0, pillar: 0, nebula: 0, wings: 0, rings: 0, stars: 0, infinity: 0, lightning: 0, lightningFrom: 0, skulls: 0, halo: 0 };
+  const lowA = A => R.lowFx ? Object.assign({}, A, LOW_OFF, { tongues: Math.min(A.tongues || 6, 6) }) : A;
   function auraBack(ctx, x, y, sc, t, time, moving, ch, P){
-    const A = ch.A || auraStyle(t), tier = tierOf(t), sub = subOf(t);
+    const A = lowA(ch.A || auraStyle(t)), tier = tierOf(t), sub = subOf(t);
     const k = (A.size + sub*0.012*Math.min(tier+1, 10)) * sc * (moving ? 1.08 : 1);
     const fl = (P.float||0)*sc;
     const cx = x, cy = y - fl - 34*sc, w = 30*k, h = 46*k;
+    if (A.star && R.starAura) return R.starAura(ctx, cx, cy, w, h, sc, time, A, true, moving); // v2.8 Hell celestial auras replace the flame
     const intensity = Math.min(1, A.alpha * (0.55 + sub/40));
     const hue = A.rainbow ? (time*90) % 360 : A.h, ohue = A.rainbow ? (time*90+60) % 360 : A.oh;
     ctx.save();
@@ -195,7 +199,7 @@ const R = (() => {
       }
     }
     // flame layers
-    const layers = [ [1.35, 0.3], [1.0, 0.45], [0.72, 0.6] ];
+    const layers = R.lowFx ? [ [1.1, 0.4], [0.72, 0.6] ] : [ [1.35, 0.3], [1.0, 0.45], [0.72, 0.6] ];
     if (A.dual) { // v1.4 paradox: two-colour split aura
       layers.forEach(([s, a], i) => { for (const side of [-1, 1]) { ctx.save(); ctx.beginPath(); ctx.rect(side < 0 ? cx - 1e4 : cx, cy - 1e4, 1e4, 2e4); ctx.clip();
         flameShape(ctx, cx, cy, w*s, h*s, time*(1 + i*0.25)*(side < 0 ? 1 : -1), A.tongues, i*1.7 + (side < 0 ? 0 : 5), 0.65 + Math.min(tier, 10)*0.06);
@@ -230,16 +234,17 @@ const R = (() => {
     // stars orbit back half
     if (A.stars) orbitStars(ctx, cx, cy, w, h, time, sc, true);
     if (A.infinity) infinity(ctx, cx, cy, w, h, time, sc, hue, true);
-    if (R.auraExtra) R.auraExtra(ctx, A, cx, cy, w, h, sc, time, hue, true, x, y);
+    if (R.auraExtra && !R.lowFx) R.auraExtra(ctx, A, cx, cy, w, h, sc, time, hue, true, x, y);
     ctx.restore();
     // particles
-    fxParticles(ctx, x, y, cx, cy, w, h, sc, A, time, moving, ch, hue, intensity);
+    if (!R.lowFx) fxParticles(ctx, x, y, cx, cy, w, h, sc, A, time, moving, ch, hue, intensity);
   }
 
   function auraFront(ctx, x, y, sc, t, time, moving, ch, P){
-    const A = ch.A || auraStyle(t), tier = tierOf(t), sub = subOf(t);
+    const A = lowA(ch.A || auraStyle(t)), tier = tierOf(t), sub = subOf(t);
     const k = (A.size + sub*0.012*Math.min(tier+1, 10)) * sc * (moving ? 1.08 : 1);
     const fl = (P.float||0)*sc, cx = x, cy = y - fl - 34*sc, w = 30*k, h = 46*k;
+    if (A.star && R.starAura) return R.starAura(ctx, cx, cy, w, h, sc, time, A, false, moving);
     const hue = A.rainbow ? (time*90) % 360 : A.h;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     // thin front flame veil
@@ -247,7 +252,7 @@ const R = (() => {
     ctx.fillStyle = hsl(hue, A.s, Math.min(95, A.l + 10), 0.10 * A.alpha); ctx.fill();
     if (A.stars) orbitStars(ctx, cx, cy, w, h, time, sc, false);
     if (A.infinity) infinity(ctx, cx, cy, w, h, time, sc, hue, false);
-    if (R.auraExtra) R.auraExtra(ctx, A, cx, cy, w, h, sc, time, hue, false, x, y);
+    if (R.auraExtra && !R.lowFx) R.auraExtra(ctx, A, cx, cy, w, h, sc, time, hue, false, x, y);
     // lightning
     const lightningOn = A.lightning || (A.lightningFrom && sub >= A.lightningFrom);
     if (lightningOn) {
@@ -312,6 +317,7 @@ const R = (() => {
     c.fx.A = auraStyle(t, c.as);
     const SK = (typeof SKINS !== 'undefined' && c.sk) ? (SKINS.find(k => k.id === c.sk) || null) : null;
     const P = pose(tier, time + (c.seed||0), c.moving, c.phase||0, subOf(t));
+    if (c.tail && !c.moving && R.demonPose) R.demonPose(P, time + (c.seed||0)); // v2.10 Demon King stance
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, 16*sc*(1 - Math.min(0.5, (P.float||0)/120)), 6*sc, 0, 0, TAU); ctx.fill();
     auraBack(ctx, x, y, sc, t, time + (c.seed||0), c.moving, c.fx, P);
@@ -324,9 +330,11 @@ const R = (() => {
     const eye = tier >= 2 ? (isVoid ? '#fff' : auraColor(t, time, 80, A)) : null;
     const acc = SK ? SK.acc : [], hair = tier >= 2 ? auraColor(t, time, 70, A) : '#1a1a1a';
     const MR = c.mirror; // v1.5: your Reflection (dark copy, red eyes, a smile)
+    if (c.tail && R.demonTail) R.demonTail(ctx, x, y, sc, P, time + (c.seed||0));
     const g = stickman(ctx, x, y, sc, P, { outlineColor: MR ? 'rgba(255,40,70,0.9)' : SK && SK.outline ? SK.outline : (isVoid ? 'rgba(200,140,255,0.8)' : null), color: MR ? '#0a0a10' : SK && SK.body ? SK.body : (isVoid ? '#0a0010' : (tier >= 8 ? '#fffbe8' : '#f2f2f2')),
       headFill: MR ? '#000' : isVoid ? '#000' : '#121212', eyes: MR ? '#ff2a40' : (acc.includes('shades') || acc.includes('fox')) ? null : eye, glow: MR ? '#ff2040' : tier >= 3 ? auraColor(t, time, null, A) : null, smile: c.smile || MR,
       before: acc.length && R.skinBack ? geo => R.skinBack(ctx, geo, acc, time, hair) : null, after: acc.length && R.skinFront ? geo => R.skinFront(ctx, geo, acc, time, hair, eye) : null });
+    if (c.horn && R.demonHorns && g) R.demonHorns(ctx, g, c.horn, time + (c.seed||0));
     ctx.restore();
     auraFront(ctx, x, y, sc, t, time + (c.seed||0), c.moving, c.fx, P);
     if (A.shake && !c.moving) c.shake = 1.5; else c.shake = 0;
