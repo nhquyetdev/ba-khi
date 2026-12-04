@@ -83,3 +83,25 @@
       if (tier >= 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 2 + tier; i++) { const p = (time*0.5 + i/(2 + tier)) % 1; ctx.fillStyle = rgba(c, (1 - p)*0.8); ctx.beginPath(); ctx.arc(x + (hash(i, 3) - 0.5)*s*0.6, y - p*s*0.9, s*0.02, 0, TAU); ctx.fill(); } ctx.restore(); } } // sparks
     basePet(ctx, id, x, y, s*(1 + Math.min(0.25, lv/4000)), time, lv); };
 })();
+
+// ---------- v2.10.4 Hell mazes: obsidian walls with glowing lava seams ----------
+(() => {
+  R.hellMaze = (ctx, w2s, z, m, time, yTop, yBot) => {
+    const cs = MAZE.cell, t = MAZE.wall/2, lift = 28*z;
+    // floor of the maze (slightly darker basalt with faint grid of cracks)
+    { const [ax, ay] = w2s(m.x0 - t, Math.max(m.top - t, yTop)), [bx, by] = w2s(m.x0 + m.C*cs + t, Math.min(m.bot + t, yBot)); if (by > ay) { ctx.fillStyle = 'rgba(30,8,6,0.85)'; ctx.fillRect(ax, ay, bx - ax, by - ay); } }
+    const walls = [];
+    const r0 = Math.max(0, Math.floor((yTop - m.top)/cs) - 1), r1 = Math.min(m.R - 1, Math.ceil((yBot - m.top)/cs) + 1);
+    for (let r = r0; r <= r1; r++) for (let c = 0; c < m.C; c++) {
+      const x = m.x0 + c*cs, y = m.top + r*cs;
+      if (c === 0) walls.push([x - t, y - t, 2*t, cs + 2*t]);
+      if (c === m.C - 1 || m.right[r][c]) walls.push([x + cs - t, y - t, 2*t, cs + 2*t]);
+      if (r === 0 && c !== m.mid) walls.push([x - t, y - t, cs + 2*t, 2*t]);
+      if ((r === m.R - 1 && c !== m.mid) || (r < m.R - 1 && m.down[r][c])) walls.push([x - t, y + cs - t, cs + 2*t, 2*t]); }
+    const pulse = 0.55 + 0.3*Math.sin(time*2);
+    for (const [x, y, w, h] of walls) { const [ax, ay] = w2s(x, y), [bx, by] = w2s(x + w, y + h), ww = bx - ax, hh = by - ay;
+      ctx.fillStyle = '#120404'; ctx.fillRect(ax, ay - lift + hh, ww, lift);                       // front face
+      ctx.fillStyle = '#2e0f0a'; ctx.fillRect(ax, ay - lift, ww, hh);                               // top face
+      if (!R.lowFx) { ctx.strokeStyle = `rgba(255,${90 + Math.round(40*Math.sin(time + x*0.01))},20,${pulse})`; ctx.lineWidth = Math.max(1, 1.6*z); ctx.strokeRect(ax + 1, ay - lift + 1, ww - 2, hh - 2); } }
+  };
+})();
