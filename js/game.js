@@ -841,7 +841,7 @@
       ${(H.souls[e] || 0) > 0 ? `<button class="btn gold" data-sum="${e}">${T('summon')} ×1</button>` : ''}</div>`;
     modal(`<h2>🕯 ${T('altar')}</h2>${els.length ? els.map(block).join('') : `<p class="muted">${T('summonNo')}</p>`}<div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
     document.querySelectorAll('[data-sum]').forEach(b => b.onclick = () => { const e = b.dataset.sum; H.souls[e]--; const pool = SOUL_POOL[e], id = pool[Math.floor(Math.random()*pool.length)], P = PETS[id], had = H.pets[id];
-      if (had) { had.dup = Math.min(PET_DUP_MAX, (had.dup || 0) + 1); toast('🐾 ' + T('dupPet').replace('{n}', P[S.lang]).replace('{p}', had.dup), 5000); }
+      if (had) { const d0 = had.dup || 0; if (d0 >= PET_DUP_MAX) toast('🐾 ' + T('dupMaxed').replace('{n}', P[S.lang]), 5000); else { const st = dupStep(d0); had.dup = Math.min(PET_DUP_MAX, d0 + st); toast('🐾 ' + T('dupPet').replace('{n}', P[S.lang]).replace('{s}', st).replace('{p}', had.dup), 5000); } }
       else { H.pets[id] = { lv: 1, dup: 0 }; if (!H.pet) H.pet = id; flash('#ffb060', 0.9); sfx.title(); bigBanner('🐾 ' + T('newPet'), `${EL_ICO[P.el]} ${P[S.lang]}`, EL_COL[P.el]); }
       save(); Net.sendMe(meNet(), true); openAltar(); }); }
   function startAvici(){ const st = Object.assign({}, F.boss(HELL_G)); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*AVICI.mult*AVICI_ESS_K*(1 + HELL_REB.stat*hellCyc(S))*(k === 'atk' ? AVICI.atkK : k === 'hp' ? AVICI.hpK : 1);
