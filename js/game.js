@@ -169,7 +169,7 @@
     const ev = eventAt(Date.now()); const evOpen = ev.active && S.buffEv !== ev.idx;
     $('hEvent').innerHTML = evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Date.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Date.now())))}</span>`;
     $('capMsg').style.display = capped() ? 'block' : 'none';
-    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${EL_ICO[towerFloorEl(fl)]} ${T('towerEl')}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
+    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
     else $('capMsg').textContent = T('capReached');
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
@@ -269,7 +269,7 @@
     if (gTab === 'traits') for (const id in TRAITS) { const t = TRAITS[id], m = t.m; h += item(`${t.ico} ${esc(t[S.lang])}`, `${T('hp')} ×${m[0]} · ${T('atk')} ×${m[1]} · ${T('def')} ×${m[2]}`); }
     if (gTab === 'mech') { h += item(`🔱 ${esc(T('mechTransform').split(':')[0])}`, T('mechTransform').replace('{h}', 15).replace('{a}', 20));
       if (S.best >= MAX_TITLE) h += item(`😈 ${esc(T('bossTalents'))}`, T('bossTalentsD'));
-      h += S.best >= MAX_TITLE - 1 + QUEEN_FLOOR - 1 ? item(`✴ ${esc(T('qPassive'))}`, T('qPassiveD')) : item('✴ ???', '???');
+      h += S.best >= MAX_TITLE - 1 + QUEEN_FLOOR - 1 ? item(`✴ ${esc(T('qPassive'))}`, T('qQuote')) : item('✴ ???', '???');
       for (const A of AFFIXES) h += item(`${A.ico} ${esc(A[S.lang])}`, A.d[S.lang]);
       const seenX = S.best >= MAX_TITLE; for (const A of XAFFIXES) h += seenX ? item(`${A.ico} ${esc(A[S.lang])} 🛸`, A.d[S.lang]) : item('🛸 ???', '???'); }
     if (gTab === 'talent') for (const id in PASSIVES) { const P = PASSIVES[id]; if (P.hidden) continue; const r = Math.max(1, passiveRank(S, id)), [k, a] = P.src.split(':'), locked = (k === 'sanct' && !nmOpen(S)) || (k === 'xeno' && S.best < MAX_TITLE);
@@ -488,7 +488,7 @@
     const c = transCheck(S), after = transStd(Math.max(S.R, TRANS.minR)), ok = c.r && c.x; // v2.10.1: no rebirth-speed log needed any more
     const need = [[c.r, T('transNeedR').replace('{c}', S.R).replace('{v}', TRANS.minR)], [c.x, T('transNeedX')]];
     modal(`<h2>${T('transTitle')}</h2><p>${T('transDesc')}</p>
-      <p class="big">💠 ${T('transRate').replace('{b}', fmt(after))}</p>${hallTransOf(S) ? `<p class="muted small">🔥 ${T('hallTrans').replace('{x}', fmt(hallTransOf(S)))}</p>` : ''}<p class="muted small">${T('transCapNote').replace('{c}', fmt(TRANS_CAP)).replace('{r}', REBIRTH_SOFT)}</p>
+      <p class="big">💠 ${T('transRate').replace('{b}', fmt(after))}</p>
       ${ok ? '' : `<p class="muted">${T('transNo')}</p><ul style="text-align:left">${need.map(([o, t]) => `<li>${o ? '✔' : '✖'} ${esc(t)}</li>`).join('')}</ul>`}
       <div class="row">${ok ? `<button class="btn gold" id="doTrans">${T('transDo')}</button>` : ''}<button class="btn" data-close>${T('close')}</button></div>`);
     if (ok) $('doTrans').onclick = () => { modal(`<h2>${T('transTitle')}</h2><p class="big">${T('transSure')}</p><div class="row"><button class="btn red" id="doTrans2">${T('transYes')}</button><button class="btn" data-close>${T('close')}</button></div>`);
@@ -612,7 +612,7 @@
       while (f.timer >= tick && f.phase === 'fight') {
         f.timer -= tick; f.round++;
         if (f.rot && f.round > 1 && (f.round - 1) % 3 === 0) { f.Rt.el = EL_ROT[((f.round - 1)/3) % 5]; f.nums.push({ side: 'R', v: 0, miss: 1, elc: f.Rt.el, life: 1.2, ox: 0 }); } // Chuyển Luân: the wheel turns
-        if (f.av) { const hp = f.Rt.hp/f.Rt.st.hp, ph = hp > 0.75 ? 0 : hp > 0.5 ? 1 : hp > 0.25 ? 2 : 3; if (ph !== f.av.ph) { f.av.ph = ph; bigBanner('🕳 ' + (EL_ICO[AVICI.phases[ph]] || '☀🌑'), T('avPhase').replace('{n}', ph + 1), '#ff6040'); flash('#400', 0.6); } f.Rt.el = ph === 3 ? (f.round % 2 ? 'light' : 'dark') : AVICI.phases[ph]; }
+        if (f.av) { const hp = f.Rt.hp/f.Rt.st.hp, ph = hp > 0.75 ? 0 : hp > 0.5 ? 1 : hp > 0.25 ? 2 : 3; if (ph !== f.av.ph) { f.av.ph = ph; bigBanner('🕳 ' + (EL_ICO[AVICI.phases[ph]] || '☀🌑'), AVICI.phaseName[ph][S.lang], '#ff6040'); flash('#400', 0.6); } f.Rt.el = ph === 3 ? (f.round % 2 ? 'light' : 'dark') : AVICI.phases[ph]; }
         const AF = f.aff || [], XA = xActive(f), hk = healKeep(f.L); // v2.4: Purify cuts boss healing by 35–80% (was: blocked)
         // left attacks (v2.1: Twin Shadow = a second, separate hit; Map-2 mechanics apply per hit)
         let over = 0;
@@ -673,7 +673,7 @@
   function end(leftWon){
     const f = fight; f.phase = 'end'; f.timer = 0; f.result = leftWon;
     if (f.kind !== 'pvp' && leftWon && f.B && S.bestiary && S.bestiary[f.B.id]) S.bestiary[f.B.id].k++;
-    if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : f.hell ? T('hellLose') : T('bossLoseHint')); } }
+    if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : f.hell ? '' : T('bossLoseHint')); } }
     else { const iWon = (f.myRole === 'a') === leftWon; if (iWon) { S.pvpW++; save(); sfx.win(); } else sfx.lose(); bigBanner(iWon ? T('victory') : T('defeat'), `${leftWon ? f.L.name : f.Rt.name} 👑`, iWon ? '#ffd76a' : '#f44'); }
   }
   function finishFight(){
@@ -692,7 +692,7 @@
         else { const el = f.Rt.el || 'fire', ns = SOULS_HALL[f.riftI] || 3; H.dead = H.dead || {}; H.dead[bossKey(f.riftI, f.gd)] = 1; H.souls[el] = (H.souls[el] || 0) + ns; const bd = Math.round(BOSS_DUST*ZONE_DUST[f.riftI]*(1 + HELL_REB.dust*hellCyc(S))); H.dust += bd; floaters.push({ x: me.x, y: me.y, txt: '✨ ' + T('dustGot').replace('{n}', bd), c: '#d8b8ff', life: 2 }); sfx.title(); toast('🔥 ' + T('soulGot').replace('{e}', EL_ICO[el]) + (ns > 1 ? ' ×' + ns : ''), 5000);
           H.hb = H.hb || {}; if (HALL_DUO[f.riftI]) H.hb[f.riftI] = (H.hb[f.riftI] || 0) | (f.gd ? 2 : 1); const done = !HALL_DUO[f.riftI] || H.hb[f.riftI] === 3;
           if (!done && H.cl <= f.riftI) setTimeout(() => toast('⚔ ' + T('hallOneDown').replace('{n}', f.B[S.lang]), 5000), 1500);
-          if (done && H.cl <= f.riftI) { H.cl = f.riftI + 1; if (S.trans) setTimeout(() => toast('💠 ' + T('hallTransGot').replace('{x}', fmt(transEff(S))), 6000), 5200); if (H.cl === 1) setTimeout(() => { bigBanner('😈', T('hornGot'), '#ff4030'); flash('#300', 0.6); }, 4200); const sa = 'star' + H.cl; if (byId(AURA_SKINS, sa)) { S.as = sa; setTimeout(() => toast('✨ ' + T('starGot') + ': ' + byId(AURA_SKINS, sa)[S.lang], 6000), 2600); } setTimeout(() => { flash('#ff6020', 1); bigBanner('🔥 ' + T('hallFirst'), HALLS[f.riftI][S.lang], '#ffb060', '', T('hallCapUp').replace('{n}', petCap(S))); }, 900); } } }
+          if (done && H.cl <= f.riftI) { H.cl = f.riftI + 1; if (H.cl === 1) setTimeout(() => { bigBanner('😈', T('hornGot'), '#ff4030'); flash('#300', 0.6); }, 4200); const sa = 'star' + H.cl; if (byId(AURA_SKINS, sa)) { S.as = sa; setTimeout(() => toast('✨ ' + T('starGot') + ': ' + byId(AURA_SKINS, sa)[S.lang], 6000), 2600); } setTimeout(() => { flash('#ff6020', 1); bigBanner('🔥 ' + T('hallFirst'), HALLS[f.riftI][S.lang], '#ffb060', '', T('hallCapUp').replace('{n}', petCap(S))); }, 900); } } }
       save(); Net.sendMe(meNet(), true); }
     else if (f.kind === 'hg') { const i = f.riftI, q = HELL_GATE.guards[i]; me.x = HELL_GATE.x + q.dx; me.y = HELL_GATE.y + q.dy - 200;
       if (f.result) { S.hg = S.hg || [0, 0]; S.hg[i] = 1; sfx.title(); toast('☠ ' + T('hgFirst').replace('{n}', f.B[S.lang]) + (S.hg.every(x => x) ? '' : ' ' + T('hgOneLeft')), 6000);
@@ -1137,7 +1137,7 @@
     // v1.8 affix chips
     { const chips = []; if (f.kind !== 'pvp' && f.B && f.B.trait && TRAITS[f.B.trait]) { const TT = TRAITS[f.B.trait]; chips.push([`${TT.ico} ${TT[S.lang]}`, '#ffb020', 'rgba(50,30,0,0.8)']); }
       (f.aff || []).forEach(id => { const A = AFFIXES.find(a => a.id === id) || XAFFIXES.find(a => a.id === id); if (A) chips.push([`${A.ico} ${A[S.lang]}`, XAFFIXES.includes(A) ? '#40f0ff' : '#ff5060', XAFFIXES.includes(A) ? 'rgba(0,25,40,0.8)' : 'rgba(40,0,10,0.75)']); });
-      if (f.av && f.av.armor > 0) chips.push([`🛡 ${T('avArmor')} ${Math.round(f.av.armor/f.av.armorMax*100)}% — ${T('avArmorD')}`, '#c8d8ff', 'rgba(10,20,40,0.85)']); if (f.av) chips.push([`🕳 ${T('avPhase').replace('{n}', f.av.ph + 1)} · ⚔+${Math.round(AVICI.phAtk*f.av.ph*100)}% · 🛡+${Math.round(AVICI.phDef*f.av.ph*100)}%`, '#ff8060', 'rgba(40,5,0,0.8)']);
+      if (f.av && f.av.armor > 0) chips.push([`🛡 ${T('avArmor')} ${Math.round(f.av.armor/f.av.armorMax*100)}%`, '#c8d8ff', 'rgba(10,20,40,0.85)']); if (f.av) chips.push([`🕳 ${AVICI.phaseName[f.av.ph][S.lang]}`, '#ff8060', 'rgba(40,5,0,0.8)']);
       if (f.hell && f.Rt.el && !(f.av && f.av.armor > 0)) chips.push([`${EL_ICO[f.Rt.el]} ${T('petEl')} · ${T('immune')} 👊`, EL_COL[f.Rt.el], 'rgba(0,0,0,0.75)']); // v2.8
       if (f.q) { chips.push([`✴ ${T('qPassive')} · ${T('qName')}`, '#ffd040', 'rgba(50,35,0,0.85)']); chips.push([`🛡 ${T('qShield')} ${Math.round(Math.max(0, f.q.shield/f.q.shieldMax)*100)}%`, '#ffe9a8', 'rgba(40,30,0,0.8)']);
         chips.push([`🧠 ${T('qAdapt').replace('{p}', Math.round(f.q.adapt*100))}`, '#c0a0ff', 'rgba(25,0,40,0.8)']); chips.push([`💨 ${T('qDodge')}`, '#a0e0ff', 'rgba(0,25,40,0.8)']);
