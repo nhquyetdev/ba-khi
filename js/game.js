@@ -14,7 +14,8 @@
   let S;
   function migrate(o){ // v1.5 inserted 50 titles: convert old title numbers (saves without tv:2)
     if (o && !o.tv) { if (typeof o.t === 'number') o.t = OT(o.t); if (typeof o.best === 'number') o.best = OT(o.best); o.tv = 2; } return o; }
-  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); }
+  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); }
+  function xeno2108(){ const X = S.xeno; if (!X) return; if (X.lv > XENO_LV_MAX) { S.comp = S.comp || {}; S.comp.xeno2108 = X.lv; X.lv = XENO_LV_MAX; S.xenoCapMsg = 1; } if (X.lv >= XENO_LV_MAX) X.xp = 0; } // v2.10.8: Xeno level capped at 60 (player decision; old level kept in S.comp)
   function reb2105(){ const H = S.hell; if (!H || S.mig2105) return; S.mig2105 = 1; H.cyc = H.cyc || 0; H.dead = {}; } // v2.10.5: old cycle strength removed; every boss alive again
   function cyc2103(){ const H = S.hell; if (!H || S.mig2103) return; S.mig2103 = 1; H.cycTop = Math.min(HELL_REB.max, Math.max(H.cycTop || 0, H.cyc || 0, H.cl >= HELL_REB.needCl ? 1 : 0)); H.cyc = Math.min(H.cyc || 0, HELL_REB.max); } // old saves: keep reached cycle, clamp to 5
   function refund27(){ if (S.mig27) return; S.mig27 = 1; // v2.7: over-125 players → floor-125 standard Essence + 5 h of Hell farming as Dust (old values kept in S.comp)
@@ -124,6 +125,7 @@
     if (!ok) { toast(T('joinFail')); return; }
     scene = 'world'; $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('langBtn').style.display = 'none';
     $('roomCode').textContent = '#' + code; refreshHUD(true); pushLB();
+    if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
     if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
     if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
     if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
@@ -336,7 +338,7 @@
     const [list, key] = COS[wTab];
     let h = `<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="220" height="210"></canvas>
       <div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}" class="${k === wTab ? 'on' : ''}">${T(COS[k][2])}</button>`).join('')}</div><div class="wGrid">`;
-    for (const it of list) { const ok = reqMet(S, it.req), on = S[key] === it.id; const [c, v] = reqProgress(S, it.req);
+    for (const it of list) { const ok = reqMet(S, it.req), on = S[key] === it.id; const [c, v] = reqProgress(S, it.req); if (it.secret && !ok) continue; // v2.10.10 secrets stay invisible
       // v1.7 no spoilers: title-locked items beyond your current realm and the final-boss reward show as ???
       const k0 = it.req[0], hide = !ok && (k0 === 'finalWins' || (k0 === 'best' && tierOf(it.req[1]) > tierOf(S.best)));
       const nm = hide ? '???' : it[S.lang], rq = k0 === 'best' ? T('reachHidden') : k0 === 'finalWins' ? T('defeatHidden') : reqText(it.req, S.lang);
@@ -486,7 +488,7 @@
     const c = transCheck(S), after = transStd(Math.max(S.R, TRANS.minR)), ok = c.r && c.x; // v2.10.1: no rebirth-speed log needed any more
     const need = [[c.r, T('transNeedR').replace('{c}', S.R).replace('{v}', TRANS.minR)], [c.x, T('transNeedX')]];
     modal(`<h2>${T('transTitle')}</h2><p>${T('transDesc')}</p>
-      <p class="big">💠 ${T('transRate').replace('{b}', fmt(after))}</p><p class="muted small">${T('transCapNote').replace('{c}', fmt(TRANS_CAP)).replace('{r}', REBIRTH_SOFT)}</p>
+      <p class="big">💠 ${T('transRate').replace('{b}', fmt(after))}</p>${hallTransOf(S) ? `<p class="muted small">🔥 ${T('hallTrans').replace('{x}', fmt(hallTransOf(S)))}</p>` : ''}<p class="muted small">${T('transCapNote').replace('{c}', fmt(TRANS_CAP)).replace('{r}', REBIRTH_SOFT)}</p>
       ${ok ? '' : `<p class="muted">${T('transNo')}</p><ul style="text-align:left">${need.map(([o, t]) => `<li>${o ? '✔' : '✖'} ${esc(t)}</li>`).join('')}</ul>`}
       <div class="row">${ok ? `<button class="btn gold" id="doTrans">${T('transDo')}</button>` : ''}<button class="btn" data-close>${T('close')}</button></div>`);
     if (ok) $('doTrans').onclick = () => { modal(`<h2>${T('transTitle')}</h2><p class="big">${T('transSure')}</p><div class="row"><button class="btn red" id="doTrans2">${T('transYes')}</button><button class="btn" data-close>${T('close')}</button></div>`);
@@ -527,7 +529,7 @@
   const sanctBossOf = sym => sanctNM() ? nmBoss(sym) : symbolBoss(sym, sanctCursed());
   const sanctRefOf = sym => sanctNM() ? nmRef(nmTier(S, sym.id) + 1, sym.center) : SANCT_REF[sanctCursed() ? 'cursed' : 'normal'][sym.center ? 1 : 0];
   function sanctState(sym){
-    if (sanctNM()) { const k = nmTier(S, sym.id) + 1; if (sym.center && !SYMBOLS.filter(x => !x.center).every(x => nmTier(S, x.id) >= k)) return 'locked';
+    if (sanctNM()) { const k = nmTier(S, sym.id) + 1; if (k > NM_MAX_TIER) return 'done'; if (sym.center && !SYMBOLS.filter(x => !x.center).every(x => nmTier(S, x.id) >= k)) return 'locked';
       return Date.now() < ((S.sanctCD || {})['nm_' + sym.id] || 0) ? 'cd' : 'ready'; }
     const cur = sanctCursed(), key = sym.id + (cur ? '_c' : ''), sn = S.sanct || {};
     if (S.best < SANCTUM.unlockTitle) return 'locked';
@@ -690,7 +692,7 @@
         else { const el = f.Rt.el || 'fire', ns = SOULS_HALL[f.riftI] || 3; H.dead = H.dead || {}; H.dead[bossKey(f.riftI, f.gd)] = 1; H.souls[el] = (H.souls[el] || 0) + ns; const bd = Math.round(BOSS_DUST*ZONE_DUST[f.riftI]*(1 + HELL_REB.dust*hellCyc(S))); H.dust += bd; floaters.push({ x: me.x, y: me.y, txt: '✨ ' + T('dustGot').replace('{n}', bd), c: '#d8b8ff', life: 2 }); sfx.title(); toast('🔥 ' + T('soulGot').replace('{e}', EL_ICO[el]) + (ns > 1 ? ' ×' + ns : ''), 5000);
           H.hb = H.hb || {}; if (HALL_DUO[f.riftI]) H.hb[f.riftI] = (H.hb[f.riftI] || 0) | (f.gd ? 2 : 1); const done = !HALL_DUO[f.riftI] || H.hb[f.riftI] === 3;
           if (!done && H.cl <= f.riftI) setTimeout(() => toast('⚔ ' + T('hallOneDown').replace('{n}', f.B[S.lang]), 5000), 1500);
-          if (done && H.cl <= f.riftI) { H.cl = f.riftI + 1; if (H.cl === 1) setTimeout(() => { bigBanner('😈', T('hornGot'), '#ff4030'); flash('#300', 0.6); }, 4200); const sa = 'star' + H.cl; if (byId(AURA_SKINS, sa)) { S.as = sa; setTimeout(() => toast('✨ ' + T('starGot') + ': ' + byId(AURA_SKINS, sa)[S.lang], 6000), 2600); } setTimeout(() => { flash('#ff6020', 1); bigBanner('🔥 ' + T('hallFirst'), HALLS[f.riftI][S.lang], '#ffb060', '', T('hallCapUp').replace('{n}', petCap(S))); }, 900); } } }
+          if (done && H.cl <= f.riftI) { H.cl = f.riftI + 1; if (S.trans) setTimeout(() => toast('💠 ' + T('hallTransGot').replace('{x}', fmt(transEff(S))), 6000), 5200); if (H.cl === 1) setTimeout(() => { bigBanner('😈', T('hornGot'), '#ff4030'); flash('#300', 0.6); }, 4200); const sa = 'star' + H.cl; if (byId(AURA_SKINS, sa)) { S.as = sa; setTimeout(() => toast('✨ ' + T('starGot') + ': ' + byId(AURA_SKINS, sa)[S.lang], 6000), 2600); } setTimeout(() => { flash('#ff6020', 1); bigBanner('🔥 ' + T('hallFirst'), HALLS[f.riftI][S.lang], '#ffb060', '', T('hallCapUp').replace('{n}', petCap(S))); }, 900); } } }
       save(); Net.sendMe(meNet(), true); }
     else if (f.kind === 'hg') { const i = f.riftI, q = HELL_GATE.guards[i]; me.x = HELL_GATE.x + q.dx; me.y = HELL_GATE.y + q.dy - 200;
       if (f.result) { S.hg = S.hg || [0, 0]; S.hg[i] = 1; sfx.title(); toast('☠ ' + T('hgFirst').replace('{n}', f.B[S.lang]) + (S.hg.every(x => x) ? '' : ' ' + T('hgOneLeft')), 6000);
@@ -705,7 +707,7 @@
         if (B.reward === 'open') { S.xenoOpen = 1; setTimeout(() => bigBanner('🛸 ' + T('xeno'), T('xenoOpen'), '#7ff8ff'), 600); }
         const pid = Object.keys(PASSIVES).find(k => PASSIVES[k].src === 'xeno:' + i); if (pid) { S.passives = S.passives || []; if (!S.passives.includes(pid) && S.passives.length < passiveSlots(S)) S.passives.push(pid); }
         pushLB(); }
-      else if (f.result) { const got = F.xpRate(S, true, false, false) * SANCT_XP_SEC; addXP(got); S.xeno = S.xeno || { lv: 0, xp: 0 }; S.xeno.xp += XENO_NEED(S.xeno.lv)*0.5; toast('🛸 ' + T('xenoAgain').replace('{x}', fmt(got)), 4500); }
+      else if (f.result) { const got = F.xpRate(S, true, false, false) * SANCT_XP_SEC; addXP(got); S.xeno = S.xeno || { lv: 0, xp: 0 }; if (S.xeno.lv < XENO_LV_MAX) S.xeno.xp += XENO_REPEAT_PTS; toast('🛸 ' + T('xenoAgain').replace('{x}', fmt(got)), 4500); }
       save(); }
     else if (f.kind === 'sanct' && f.nmTier) { const sym = SYMBOLS.find(x => x.id === f.riftI); me.x = SANCTUM.x + sym.dx*0.6; me.y = SANCTUM.y + sym.dy*0.6 + 90; // v2.0 Nightmare
       S.sanctCD = S.sanctCD || {}; S.nm = S.nm || {}; S.sanctCD['nm_' + sym.id] = Date.now() + (f.result ? SANCT_CD_WIN : SANCT_CD_LOSE);
@@ -803,8 +805,9 @@
     if (scene !== 'world' || !onXeno()) return; S.xeno = S.xeno || { lv: 0, xp: 0 };
     let n = 0; for (const id in others) { const o = others[id]; if (xenoOn(o.x, o.y) && Math.hypot(o.x - me.x, o.y - me.y) < 600) n++; }
     xenoRes = 1 + XENO_RATE.resPer*Math.min(XENO_RATE.resMax, n);
+    if (S.xeno.lv >= XENO_LV_MAX) { xeno2108(); return; }
     S.xeno.xp += XENO_RATE.base*(me.moving ? XENO_RATE.moving : 1)*(xenoInCrater(me.x, me.y) ? XENO_RATE.crater : 1)*xenoRes*dt;
-    let up = 0; while (S.xeno.xp >= XENO_NEED(S.xeno.lv)) { S.xeno.xp -= XENO_NEED(S.xeno.lv); S.xeno.lv++; up++; }
+    let up = 0; while (S.xeno.lv < XENO_LV_MAX && S.xeno.xp >= XENO_NEED(S.xeno.lv)) { S.xeno.xp -= XENO_NEED(S.xeno.lv); S.xeno.lv++; up++; }
     if (up) { sfx.lvl(); floaters.push({ x: me.x, y: me.y, txt: '🛸 ' + T('xenoLv').replace('{n}', S.xeno.lv), c: '#7ff8ff', life: 1.6 }); toast('🛸 ' + T('xenoUp').replace('{n}', S.xeno.lv), 3000); save(); Net.sendMe(meNet(), true); }
   }
   const xenoAbs = ([a, b]) => [XENO.x + a, XENO.y + b];
@@ -813,9 +816,15 @@
     aliveConquered = () => { const H = S.hell || {}; let n = 0; for (let i = 0; i < Math.min(H.cl || 0, HELL.halls); i++) { if (!isDead(bossKey(i))) n++; if (HALL_DUO[i] && !isDead(bossKey(i, 1))) n++; } if (H.avici && !isDead('av')) n++; return n; }, sealPos = i => [hellMidX(hallY(i) + HELL.plaza), hallY(i) + HELL.plaza - 30];
   const inPlaza = (x, y) => { for (let i = 0; i < HELL.halls; i++) if (Math.hypot(x - hellMidX(hallY(i)), (y - hallY(i))*1.3) < HELL.plaza + 40) return true; return y < HELL.y0 + 420; }; // safe zones: halls + Nại Hà bridge
   let encT = 0; const petPos = { x: 0, y: 0 };
+  let ghostT = 0, ghostGone = null; // v2.10.10 easter egg
+  function ghostTick(dt){ const g = ghostSpot(S, Date.now()); if (!g || S.ghostW === g.w) { ghostT = 0; return; }
+    if (Math.hypot(me.x - g.x, me.y - g.y) > GHOST.near) { ghostT = Math.max(0, ghostT - dt); return; }
+    ghostT += dt; if (ghostT < GHOST.talk) return;
+    ghostT = 0; S.ghostW = g.w; ghostGone = { x: g.x, y: g.y, t: performance.now() }; const first = !S.ghostN; S.ghostN = (S.ghostN || 0) + 1; save();
+    if (first) { flash('#9fe8ff', 0.5); bigBanner('👻', T('ghostMet'), '#9fe8ff'); } else toast('👻 ' + T('ghostBye'), 3500); }
   function hellTick(dt){
     const el = $('hEnc'), on = scene === 'world' && onHell(); if (el.style.display !== (on ? 'block' : 'none')) el.style.display = on ? 'block' : 'none';
-    if (!on) return; const H = hellS(), safe = inPlaza(me.x, me.y);
+    if (!on) return; ghostTick(dt); const H = hellS(), safe = inPlaza(me.x, me.y);
     const ev = hellEventAt(Date.now()), em = ev.active ? HELL_EV.mult : 1; // v2.10.4 Huyết Nguyệt: ×5 encounter speed
     if (!safe) H.enc = Math.min(100, H.enc + (me.moving ? ENC.move : ENC.idle)*em*dt);
     encT += dt; if (encT >= 1) { encT = 0; if (!safe && (H.enc >= 100 || Math.random() < Math.pow(H.enc/100, ENC.pow)*ENC.k)) { H.enc = 0; startHellMob(); } }
@@ -911,7 +920,7 @@
     { const near = sanctCursedOpen(S) && Math.hypot(me.x - SANCTUM.x, me.y - SANCTUM.y) < 800, el = $('sanctBtn'); if (el.style.display !== (near ? 'block' : 'none')) el.style.display = near ? 'block' : 'none';
       if (near) { if (S.sanctMode === 'nightmare' && !nmOpen(S)) S.sanctMode = 'cursed'; const lbl = S.sanctMode === 'nightmare' ? '👁 ' + T('sanctNM') : '⛩ ' + (S.sanctMode === 'cursed' ? T('sanctCursedOn') : T('sanctNormal')); if (el.textContent !== lbl) el.textContent = lbl; el.classList.toggle('red', S.sanctMode !== 'normal'); } }
     { const on = onXeno(), xl = (S.xeno || {}).lv || 0, el = $('hXeno'), show = S.xenoOpen && (on || xl > 0); if (el.style.display !== (show ? 'block' : 'none')) el.style.display = show ? 'block' : 'none';
-      if (show) { const tx = '🛸 ' + T('xenoLv').replace('{n}', xl); if ($('hXenoLv').textContent !== tx) $('hXenoLv').textContent = tx;
+      if (show) { const tx = '🛸 ' + (xl >= XENO_LV_MAX ? T('xenoAtMax') : T('xenoLv').replace('{n}', xl)); if ($('hXenoLv').textContent !== tx) $('hXenoLv').textContent = tx;
         const info = on ? [xenoInCrater(me.x, me.y) ? T('xenoCrater') : '', xenoRes > 1 ? T('xenoRes').replace('{n}', xenoRes.toFixed(2)) : ''].filter(Boolean).join(' · ') : ''; if ($('hXenoInfo').textContent !== info) $('hXenoInfo').textContent = info;
         $('xenoFill').style.width = Math.min(100, ((S.xeno || {}).xp || 0)/XENO_NEED(xl)*100) + '%'; }
       const offMap = Math.abs(me.x) > R.WORLD || Math.abs(me.y) > R.WORLD, nearGate = S.xenoOpen && Math.hypot(me.x - XENO.gate[0], me.y - XENO.gate[1]) < 260;
@@ -970,11 +979,15 @@
       if (vis(gx, gy, 300)) list.push({ y: gy, f: () => { const [sx, sy] = w2s(gx, gy); R.sanctumGate(ctx, sx, sy, cam.z, time, open, open ? `⛩ ${T('sanctum')}` : '⛩ ???'); } });
       for (const sym of SYMBOLS) { const x = SANCTUM.x + sym.dx, y = SANCTUM.y + sym.dy; if (!road || !vis(x, y, 300)) continue;
         list.push({ y, f: () => { const [sx, sy] = w2s(x, y), st = sanctState(sym), B = sanctBossOf(sym), key = cur === 2 ? 'nm_' + sym.id : B.id, nk = nmTier(S, sym.id) + 1;
-          const sub = cur === 2 && st === 'locked' ? T('nmDragonLocked').replace('{n}', ROMAN(nk)) : st === 'locked' ? (S.best < SANCTUM.unlockTitle ? T('sanctLocked') : T('sanctDragonLocked')) : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.sanctCD[key] - Date.now())) : (cur === 2 ? '👁 ' + T('nmTier').replace('{n}', ROMAN(nk)) + ' · ' : '') + (B.trait ? TRAITS[B.trait].ico + ' ' + TRAITS[B.trait][S.lang] + ' · ' : '') + ['☠☠☠', '☠☠', '☠', '✓'][sanctThreat(sym)] + ' ' + T('threat')[sanctThreat(sym)];
+          const sub = cur === 2 && st === 'done' ? '✓ ' + T('nmAllClear') + ' · ' + T('nmTier').replace('{n}', ROMAN(NM_MAX_TIER)) : cur === 2 && st === 'locked' ? T('nmDragonLocked').replace('{n}', ROMAN(nk)) : st === 'locked' ? (S.best < SANCTUM.unlockTitle ? T('sanctLocked') : T('sanctDragonLocked')) : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.sanctCD[key] - Date.now())) : (cur === 2 ? '👁 ' + T('nmTier').replace('{n}', ROMAN(nk)) + ' · ' : '') + (B.trait ? TRAITS[B.trait].ico + ' ' + TRAITS[B.trait][S.lang] + ' · ' : '') + ['☠☠☠', '☠☠', '☠', '✓'][sanctThreat(sym)] + ' ' + T('threat')[sanctThreat(sym)];
           R.sanctumPedestal(ctx, sx, sy, cam.z, time, sym.id, st === 'cd' && cur !== 2 && S.sanct[key] ? 'done' : st, B[S.lang], sub, cur); } }); } }
     if (S.hgOpen && cam.y > HELL.y0 - 900) { const lim = hellLimitY(S), H_ = hellS(); // v2.7 Map 3 · Địa Ngục
       list.push({ y: -1e9 - 5, f: () => R.hellBackdrop(ctx, w2s, cam.z, cam.y, time, W, H, lim) });
       { const vt = cam.y - H/cam.z/R.SQ*0.7, vb = cam.y + H/cam.z/R.SQ*0.7; for (let s = 0; s <= HELL.halls; s++) { const m = mazeOf(s); if (m.top > lim || m.bot < vt || m.top > vb) continue; list.push({ y: -1e9 - 4, f: () => R.hellMaze(ctx, w2s, cam.z, m, time, vt, Math.min(vb, lim)) }); } } // v2.10.4 mazes
+      { const g = ghostSpot(S, Date.now()); // v2.10.10 the ghost of AlleriaS
+        if (g && S.ghostW !== g.w && vis(g.x, g.y, 300)) { const near = Math.hypot(me.x - g.x, me.y - g.y) < GHOST.near, L = GHOST_LINES[S.lang], line = near ? L[Math.floor(time/3.2) % L.length] : '';
+          list.push({ y: g.y, f: () => { const [sx, sy] = w2s(g.x, g.y); R.allerGhost(ctx, sx, sy, cam.z, time, GHOST.name, line, 1); } }); }
+        if (ghostGone && performance.now() - ghostGone.t < 2500) { const gg = ghostGone, k = 1 - (performance.now() - gg.t)/2500; list.push({ y: gg.y, f: () => { const [sx, sy] = w2s(gg.x, gg.y - (1 - k)*120); R.allerGhost(ctx, sx, sy, cam.z, time, GHOST.name, '', k); } }); } }
       for (let i = 0; i < HELL.halls; i++) { const hy = hallY(i), mx = hellMidX(hy); if (hy - 400 > lim + 500 || !vis(mx, hy, 700)) continue; const hall = HALLS[i], K = HELL_KINGS[hall.king], sealed = i >= HELL.open || i > H_.cl;
         list.push({ y: hy - 330, f: () => { const [sx, sy] = w2s(mx, hy - 330); R.hellThrone(ctx, sx, sy, cam.z, time, hall[S.lang], sealed ? T('hallSealed') : '', sealed); } });
         if (!sealed && HALL_DUO[i]) { const G = HALL_DUO[i].guard, [gx, gy] = guardPos(i), dn = isDead(bossKey(i, 1)); list.push({ y: gy, f: () => { const [sx, sy] = w2s(gx, gy), sz = 125*cam.z; if (!dn) R.elemAura(ctx, sx, sy, sz, time + 1, G.el, false); ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1); if (dn) ctx.globalAlpha = 0.3;
