@@ -1,6 +1,6 @@
 // GodK Bá Khí v1.0 — data: titles, tiers, bosses, i18n, formulas
 'use strict';
-const GAME_VERSION = '2.10.11';
+const GAME_VERSION = '2.10.12';
 const ASCEND_FROM = 30, ASCEND_K = 0.013, R1_END = 25, R1_HP = 0.96; // v1.11.2: gate 26+ = exactly v2.2 difficulty; only realm 1 (1–25) eased // v1.11: gates 1–200 = original difficulty; Boss Ascension + Transformation only from gate 201
 const FONT = "'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif";
 const SAVE_KEY = 'godk_ba_khi_save_v1';
@@ -734,7 +734,9 @@ const xenoInCrater = (x, y) => XENO_SPOTS.craters.some(([a, b]) => Math.hypot(x 
 const XENO_NEED = l => 300*Math.pow(1.08, l);         // Hư Tinh points for the next level (≈ lv 25 after 1h in a crater, lv 50 after 8h)
 const XENO_RATE = { base: 1, moving: 2, crater: 3, resPer: 0.25, resMax: 3 };
 const XENO_LV_MAX = 60;
-const XENO_COMP_E = 7000000; // v2.10.11: players set back from above 60 get Essence up to 7M = ~100 % win vs Hall I (Map 3) with Xeno 60 — engine: 5.45M with Twin Shadow, 6.78M with Armor Pierce instead (also covers every Map-1 boss)                                // v2.10.8: hard cap (players above it were set back to 60)
+const XENO_COMP_E = 7000000;
+// compensation target: the Essence that gives the SAME power as before the cap (Xeno ×(1+0.02·old) → ×2.2); players who were at 100+ (only reachable through the repeat-win hole) get at least 7M
+const xenoCompE = (E, old) => { const eq = ((1 + 0.035*E)*(1 + 0.02*old)/(1 + 0.02*XENO_LV_MAX) - 1)/0.035; return old >= 100 ? Math.max(E, XENO_COMP_E) : eq; }; // v2.10.11b: 100+ (hole only) → 7M floor, never more; 61–99 → exact lost power // v2.10.11: players set back from above 60 get Essence up to 7M = ~100 % win vs Hall I (Map 3) with Xeno 60 — engine: 5.45M with Twin Shadow, 6.78M with Armor Pierce instead (also covers every Map-1 boss)                                // v2.10.8: hard cap (players above it were set back to 60)
 const XENO_REPEAT_PTS = 0.5*300*Math.pow(1.08, 19);   // v2.10.8: a repeat boss win gives a fixed ≈ half of level 20 (was half of the CURRENT level → endless)
 const xenoLvOf = S => Math.min(XENO_LV_MAX, (S.xeno || {}).lv || 0);
 const xenoMult = S => 1 + 0.02*xenoLvOf(S);  // +2% all stats per level
@@ -1033,7 +1035,7 @@ Object.assign(PETS, {
   p_rabbit: { id: 'p_rabbit', el: 'light',   en: 'Jade Rabbit',     vi: 'Ngọc Thố',        pas: 'purge',   pd: { en: 'Moon Purge: the foe’s healing −80%.', vi: 'Nguyệt Tịnh: hồi máu của địch −80%.' } },
   p_cat:    { id: 'p_cat',    el: 'dark',    en: 'Night Cat',       vi: 'Hắc Miêu',        pas: 'leech',   pd: { en: 'Night Feast: heal 25% of your elemental damage.', vi: 'Dạ Yến: hồi 25% sát thương nguyên tố gây ra.' } },
   p_bat:    { id: 'p_bat',    el: 'dark',    en: 'Gloom Bat',       vi: 'Ám Dực Bức',      pas: 'curse',   pd: { en: 'Curse: the foe’s attack −18%.', vi: 'Nguyền Rủa: công của địch −18%.' } },
-  p_wolf:   { id: 'p_wolf',   el: 'dark',    en: 'Wraith Wolf',     vi: 'U Linh Lang',     pas: 'execute', pd: { en: 'Execute: foe under 15% HP → elemental strike ×3.', vi: 'Kết Liễu: địch dưới 15% máu → đòn nguyên tố ×3.' } } });
+  p_wolf:   { id: 'p_wolf',   el: 'dark',    en: 'Wraith Wolf',     vi: 'U Linh Lang',     pas: 'execute', pd: { en: 'Hunt Down: your elemental strike deals ×3 damage to a foe under 15% HP.', vi: 'Truy Sát: đòn nguyên tố gây ×3 sát thương lên địch dưới 15% máu.' } } });
 Object.assign(SOUL_POOL, { thunder: ['p_thawk', 'p_tbeast', 'p_qilin'], water: ['p_turtle', 'p_koi', 'p_wfox'], light: ['p_deer', 'p_eagle', 'p_rabbit'], dark: ['p_cat', 'p_bat', 'p_wolf'] });
 // ---- Hell Rebirth (Luân Hồi Địa Ngục) — after Hall V. Optional & repeatable: every cycle the Halls' bosses and mobs grow
 // +25 % stronger, but each Hall boss drops +1 soul per cycle (max 4) and mobs +50 % Dust per cycle. Progress (pets, Dust, cap) is kept.
@@ -1083,12 +1085,16 @@ const GUARD_MULT = [0, 0, 0, 0, 0, 1.15, 0.85, 1.0, 1.0, 1.3]; // Guardian (2 ta
 HALL_MOB_MULT.push(5.0, 5.6, 6.2, 6.8, 7.4);
 // ---- Avīci (Vô Gián, the 18th hell) — below Hall X. Final boss: Fengdu the Great Emperor (Phong Đô Đại Đế, Taoist ruler of the underworld).
 // 4 phases by HP (100–75 Water, 75–50 Fire, 50–25 Thunder, 25–0 Dark+Light alternating each round) + Karmic Strike + revive once at 30 %.
-const AVICI = { id: 'k_fengdu', hell: 1, hue: 0, en: 'Fengdu the Great Emperor', vi: 'Phong Đô Đại Đế', pas: ['shell', 'tigerfang', 'multi', 'reflect'], mult: 4.33, revive: 0.3,
+const AVICI = { id: 'k_fengdu', hell: 1, hue: 0, en: 'Fengdu the Great Emperor', vi: 'Phong Đô Đại Đế', pas: ['shell', 'tigerfang', 'multi', 'reflect', 'purify'], mult: 4.33, revive: 0.3, /* v2.10.11: + Purify (rank X: −80 % of your healing — Lifesteal builds no longer trivialise the long fight) */
   armor: 0.35, armorRev: 0.5, phAtk: 0.15, phDef: 0.08, atkK: 0.22, hpK: 4.0, // v2.10.6 long fight: softer hits, a much bigger body (v2.10.7: ~26 rounds, ~35 % win at k3.59 + pet lv1000 dup +100 %) — Avīci Armor (only neutral hits) = 35 % of HP, re-forms at 50 % on revive; each phase +15 % attack and −8 % damage taken
   phases: ['water', 'fire', 'thunder', 'ld'],
   phaseName: [{ en: 'Frozen Hell', vi: 'Hàn Băng Ngục' }, { en: 'Burning Hell', vi: 'Hỏa Diệm Ngục' }, { en: 'Thunder Judgement', vi: 'Lôi Phạt Ngục' }, { en: 'Yin–Yang Doom', vi: 'Âm Dương Kiếp' }], // v2.10.10 phase names (no numbers / no stat hints)
   intro: { en: ['Below the Ten Halls there is no floor. Only falling.', '"I am the night under every night. Kneel."'], vi: ['Dưới Thập Điện không còn đáy. Chỉ có rơi.', '"Ta là đêm bên dưới mọi đêm. Quỳ xuống."'] } };
 const aviciY = () => hallY(9) + HELL.gap; // the abyss platform
+// v2.10.11 puzzle: four cold braziers on the Avīci platform. Light them in the order of Fengdu's phases (Water → Fire → Thunder → Yin–Yang);
+// a wrong one puts every flame out. Unsolved = the Avīci Armor is twice as thick. Flames stay lit until Avīci falls. No in-game text explains it.
+const AV_BRAZIERS = [{ el: 'fire', dx: -440, dy: -170 }, { el: 'ld', dx: 440, dy: -170 }, { el: 'thunder', dx: -440, dy: 210 }, { el: 'water', dx: 440, dy: 210 }]; // positions shuffled on purpose
+const AV_UNSOLVED_ARMOR = 2;
 // ---- GodK Tower 126–140 (elemental floors). Each Hall conquered opens 1.5 floors → all ten Halls = floor 140 (top of this version).
 const TOWER_TOP = 140;
 const towerCapOf = S => !S.queenDown ? QUEEN_FLOOR : Math.min(TOWER_TOP, QUEEN_FLOOR + Math.floor(1.5*((S.hell || {}).cl || 0)));

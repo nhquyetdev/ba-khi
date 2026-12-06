@@ -52,10 +52,15 @@ const Net = (() => {
   // ---------- API ----------
   async function listRooms(){
     if (mode === 'firebase') {
-      const snap = await db.ref(`${ROOT}/rooms`).limitToLast(30).once('value');
-      const out = []; const now = Date.now();
+      // v2.10.12: rooms were listed with limitToLast(30) = the 30 alphabetically-LAST codes. Empty rooms were never deleted (only the players were),
+      // so after a while those 30 were all dead rooms and live rooms never showed up. Now: read all rooms, list the live ones and clean up dead ones.
+      const snap = await db.ref(`${ROOT}/rooms`).once('value');
+      const out = []; const now = Date.now(); let cleaned = 0;
       snap.forEach(c => { const v = c.val()||{}; const p = v.p ? Object.values(v.p) : []; const alive = p.filter(x => now - (x.ts||0) < 60000);
-        if (alive.length) out.push({ code: c.key, n: alive.length, host: (v.meta&&v.meta.hn)||'?' }); });
+        if (alive.length) { out.push({ code: c.key, n: alive.length, host: (v.meta&&v.meta.hn)||'?' }); return; }
+        const created = (v.meta && v.meta.created) || 0;
+        if (cleaned < 40 && now - created > 120000) { cleaned++; const base = `${ROOT}/rooms/${c.key}`; // allowed by the existing rules (meta, p/$uid, duels/$did are writable)
+          db.ref(`${base}/meta`).remove(); Object.keys(v.p || {}).forEach(k => db.ref(`${base}/p/${k}`).remove()); Object.keys(v.duels || {}).forEach(k => db.ref(`${base}/duels/${k}`).remove()); } });
       return out;
     }
     return Object.keys(localRooms).map(k => ({ code: k, n: '?', host: localRooms[k].host || '?' }));
@@ -115,7 +120,8 @@ const Net = (() => {
 
   function leave(){
     if (!room) return;
-    if (mode === 'firebase') { refs.forEach(r => r.off()); db.ref(`${ROOT}/rooms/${room}/p/${myId}`).remove(); }
+    if (mode === 'firebase') { refs.forEach(r => r.off()); const base = `${ROOT}/rooms/${room}`; db.ref(`${base}/p/${myId}`).remove();
+      if (!Object.keys(players).length) { db.ref(`${base}/meta`).remove(); db.ref(`${base}/duels`).once('value').then(s => s.forEach(d => { d.ref.remove(); })); } } // v2.10.12: last one out removes the room
     else bc.postMessage({ type: 'leave', room, from: myId });
     room = null; players = {}; cbs.players(players);
   }

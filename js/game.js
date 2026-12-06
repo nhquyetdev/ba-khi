@@ -16,7 +16,7 @@
     if (o && !o.tv) { if (typeof o.t === 'number') o.t = OT(o.t); if (typeof o.best === 'number') o.best = OT(o.best); o.tv = 2; } return o; }
   function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); }
   function xeno2108(){ const X = S.xeno; if (!X) return; if (X.lv > XENO_LV_MAX) { S.comp = S.comp || {}; S.comp.xeno2108 = X.lv; X.lv = XENO_LV_MAX; S.xenoCapMsg = 1; } if (X.lv >= XENO_LV_MAX) X.xp = 0;
-    if ((S.comp || {}).xeno2108 > XENO_LV_MAX && !S.comp.xenoE) { S.comp.xenoE = 1; if ((S.E || 0) < XENO_COMP_E) { S.comp.xenoEold = S.E; S.E = XENO_COMP_E; S.xenoCapMsg = 1; } } } // v2.10.11 compensation // v2.10.8: Xeno level capped at 60 (player decision; old level kept in S.comp)
+    if ((S.comp || {}).xeno2108 > XENO_LV_MAX && !S.comp.xenoE) { S.comp.xenoE = 1; const old = S.comp.xeno2108, E0 = S.E || 0, tgt = xenoCompE(E0, old); if (E0 < tgt) { S.comp.xenoEold = E0; S.E = Math.round(tgt); S.xenoCapMsg = 1; } } } // v2.10.11 compensation // v2.10.8: Xeno level capped at 60 (player decision; old level kept in S.comp)
   function reb2105(){ const H = S.hell; if (!H || S.mig2105) return; S.mig2105 = 1; H.cyc = H.cyc || 0; H.dead = {}; } // v2.10.5: old cycle strength removed; every boss alive again
   function cyc2103(){ const H = S.hell; if (!H || S.mig2103) return; S.mig2103 = 1; H.cycTop = Math.min(HELL_REB.max, Math.max(H.cycTop || 0, H.cyc || 0, H.cl >= HELL_REB.needCl ? 1 : 0)); H.cyc = Math.min(H.cyc || 0, HELL_REB.max); } // old saves: keep reached cycle, clamp to 5
   function refund27(){ if (S.mig27) return; S.mig27 = 1; // v2.7: over-125 players → floor-125 standard Essence + 5 h of Hell farming as Dust (old values kept in S.comp)
@@ -126,7 +126,7 @@
     if (!ok) { toast(T('joinFail')); return; }
     scene = 'world'; $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('langBtn').style.display = 'none';
     $('roomCode').textContent = '#' + code; refreshHUD(true); pushLB();
-    if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p>${(S.comp || {}).xenoEold !== undefined ? `<p>${esc(T('xenoCompD').replace('{e}', fmt(XENO_COMP_E)))}</p>` : ''}<div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
+    if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p>${(S.comp || {}).xenoEold !== undefined ? `<p>${esc(T('xenoCompD').replace('{e}', fmt(S.E)))}</p>` : ''}<div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
     if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
     if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
     if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
@@ -175,7 +175,7 @@
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
     if (tg) { const hgB = tg.kind === 'hg' || tg.kind === 'hgLock' ? HELL_GATE.guards[tg.i].B() : null;
-      const lbl = tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
+      const lbl = tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
       $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
   }
 
@@ -461,6 +461,7 @@
     if (onHell()) { const H = hellS(); // v2.7 Map 3
       for (let i = 0; i < HELL.open; i++) { if (i > H.cl) break; const [x, y] = hallPos(i); if (!isDead(bossKey(i)) && Math.hypot(me.x - x, me.y - y) < 170) return { kind: 'hall', i };
         if (HALL_DUO[i]) { const [gx, gy] = guardPos(i); if (!isDead(bossKey(i, 1)) && Math.hypot(me.x - gx, me.y - gy) < 170) return { kind: 'hall', i, gd: 1 }; } }
+      if (H.cl >= HELL.halls && !isDead('av')) for (let i = 0; i < AV_BRAZIERS.length; i++) { const b = AV_BRAZIERS[i]; if (!(H.avFire || []).includes(b.el) && Math.hypot(me.x - hellMidX(aviciY()) - b.dx, me.y - aviciY() - b.dy) < 110) return { kind: 'brz', i }; } // v2.10.11 puzzle
       { const [ax, ay] = aviPos(); if (Math.hypot(me.x - ax, me.y - ay) < 200) return H.cl >= HELL.halls ? (isDead('av') ? null : { kind: 'avici' }) : { kind: 'hseal' }; }
       { const [x, y] = altarPos(); if (Math.hypot(me.x - x, me.y - y) < 150) return { kind: 'altar' }; }
       { const [x, y] = wheelPos(); if (H.cl >= HELL_REB.needCl && Math.hypot(me.x - x, me.y - y) < 160) return { kind: 'hreb' }; }
@@ -480,7 +481,7 @@
   function interact(){
     if (scene !== 'world') return;
     const tg = nearTarget(); if (!tg) return;
-    if (tg.kind === 'hall') return startHall(tg.i, tg.gd); if (tg.kind === 'avici') return startAvici(); if (tg.kind === 'aviLock') return toast('🔒 ' + T('avLock'), 4000); if (tg.kind === 'altar') return openAltar(); if (tg.kind === 'hreb') return openWheel(); if (tg.kind === 'hseal') return toast('🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), 4000);
+    if (tg.kind === 'hall') return startHall(tg.i, tg.gd); if (tg.kind === 'avici') return startAvici(); if (tg.kind === 'brz') return lightBrazier(tg.i); if (tg.kind === 'aviLock') return toast('🔒 ' + T('avLock'), 4000); if (tg.kind === 'altar') return openAltar(); if (tg.kind === 'hreb') return openWheel(); if (tg.kind === 'hseal') return toast('🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), 4000);
     if (tg.kind === 'hg') return startHG(tg.i); if (tg.kind === 'hgLock') return toast('🔒 ' + T('hgLocked'), 4000); if (tg.kind === 'hgDoor') return hellEnter();
     if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else startRift(tg.i);
   }
@@ -604,7 +605,8 @@
     if (f.av) { if (f.av.armor > 0) d = 0; d *= 1 - AVICI.phDef*f.av.ph; } if (c) d *= 2.5; if (p.pas === 'molten' && f.L.hp < f.L.st.hp*0.5) d *= 1.6; if (p.pas === 'first' && f.round <= 3) d *= 2.2; if (p.pas === 'execute' && f.Rt.hp < f.Rt.st.hp*0.15) d *= 3; if (f.q) d *= 1 - f.q.adapt;
     f.Rt.hp -= d; f.Rt.hurt = 0.25; f.nums.push({ side: 'R', v: d, crit: c, el: p.el, life: 1.1, ox: (Math.random() - 0.5)*80 });
     if (p.pas === 'burn' || p.pas === 'chain') { const b = d*(p.pas === 'chain' ? 0.5 : 0.3); f.Rt.hp -= b; f.nums.push({ side: 'R', v: b, el: p.el, life: 0.9, ox: 40 + Math.random()*20 }); }
-    if (p.pas === 'leech') f.L.hp = Math.min(f.L.st.hp, f.L.hp + d*0.25); if (p.pas === 'bless' && c) f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.08); if (p.pas === 'heal') f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.04);
+    const pk = healKeep(f.Rt); // v2.10.11 fix: pet healing now respects the boss's Purify (like the Lifesteal talent)
+    if (p.pas === 'leech') f.L.hp = Math.min(f.L.st.hp, f.L.hp + d*0.25*pk); if (p.pas === 'bless' && c) f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.08*pk); if (p.pas === 'heal') f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.04*pk);
     f.beams.push({ from: 'L', life: 0.3, crit: c, el: p.el }); return dead(f, f.Rt, f.L) ? 1 : 0; }
   function fightStep(dt){
     const f = fight; f.timer += dt; f.L.hurt = Math.max(0, f.L.hurt - dt); f.Rt.hurt = Math.max(0, f.Rt.hurt - dt); f.L.atk = Math.max(0, f.L.atk - dt*2); f.Rt.atk = Math.max(0, f.Rt.atk - dt*2);
@@ -654,7 +656,7 @@
         const stun = f.pet && f.pet.pas === 'stun' && f.rng() < 0.15; if (stun) f.nums.push({ side: 'R', v: 0, miss: 1, stun: 1, life: 1, ox: 0 });
         for (const mul of (stun ? [] : (f.Rt.pas || []).includes('multi') ? [1, 0.5] : [1])) {
           let [d, c] = hitCalc(f.Rt.st, f.L.st, f.rng); d *= mul; if (c && AF.includes('crit')) d *= 1.2; d *= (f.enr || 1); if (f.hell && f.Rt.el && f.pet) d *= elMult(f.Rt.el, f.pet.el); if (f.av) d *= 1 + AVICI.phAtk*f.av.ph; if (f.pet && (f.pet.pas === 'mist' || f.pet.pas === 'curse')) d *= 0.82; if (((f.kind === 'hall' && f.riftI > 0) || f.kind === 'avici' || (f.tower && f.Rt.el)) && f.rng() < 0.2) { d *= 2.2; c = true; } // v2.8 Karmic Strike (Halls II+): 20% of hits ×2.2
-          if (f.petShield > 0) { const a = Math.min(d, f.petShield); f.petShield -= a; d -= a; } if (f.pet && f.pet.pas === 'mirror') { f.Rt.hp -= d*0.25; f.nums.push({ side: 'R', v: d*0.25, el: 'light', life: 0.8, ox: 30 }); }
+          if (f.petShield > 0) { const a = Math.min(d, f.petShield); f.petShield -= a; d -= a; } if (f.pet && f.pet.pas === 'mirror' && !(f.av && f.av.armor > 0)) { f.Rt.hp -= d*0.25; /* v2.10.11 fix: blocked by the Avīci Armor like every elemental hit */ f.nums.push({ side: 'R', v: d*0.25, el: 'light', life: 0.8, ox: 30 }); }
           if (mul === 1 && AF.includes('twin') && f.round % 3 === 0) d *= 2;
           d = pas(f, f.L, f.Rt, 'onTake', pas(f, f.Rt, f.L, 'onDeal', d, c), c);
           if (AF.includes('leech')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk);
@@ -686,7 +688,7 @@
       if (f.B.id === 'finalmirror') { S.stats.finalWins = (S.stats.finalWins || 0) + 1; const first = !S.ended; S.ended = true; save(); if (first) { playEnding(() => titleUp(true)); return; } }
       titleUp(true); } }
     else if (f.kind === 'avici') { const H = hellS(); const [x, y] = aviPos(); me.x = x; me.y = y + 230;
-      if (f.result) { ELEMENTS.forEach(e => H.souls[e] = (H.souls[e] || 0) + SOULS_AVICI); H.dead = H.dead || {}; H.dead.av = 1; if (!H.avici) { H.avici = 1; S.as = 'blackhole'; setTimeout(() => bigBanner('👑', T('tailGot'), '#ff3020'), 4500); setTimeout(() => { flash('#000', 1.4); sfx.title(); modal(`<h2 style="color:#ff7050">🕳 ${T('avDownT')} 🕳</h2><p style="white-space:pre-line">${esc(T('avDown'))}</p><div class="row"><button class="btn red" data-close>OK</button></div>`); }, 1200); } checkTop(); }
+      if (f.result) { ELEMENTS.forEach(e => H.souls[e] = (H.souls[e] || 0) + SOULS_AVICI); H.dead = H.dead || {}; H.dead.av = 1; H.avFire = []; if (!H.avici) { H.avici = 1; S.as = 'blackhole'; setTimeout(() => bigBanner('👑', T('tailGot'), '#ff3020'), 4500); setTimeout(() => { flash('#000', 1.4); sfx.title(); modal(`<h2 style="color:#ff7050">🕳 ${T('avDownT')} 🕳</h2><p style="white-space:pre-line">${esc(T('avDown'))}</p><div class="row"><button class="btn red" data-close>OK</button></div>`); }, 1200); } checkTop(); }
       save(); Net.sendMe(meNet(), true); }
     else if (f.kind === 'hmob' || f.kind === 'hall') { const H = hellS(); me.x = Math.max(me.x, me.x); // v2.7
       if (f.kind === 'hall') { const [x, y] = f.gd ? guardPos(f.riftI) : hallPos(f.riftI); me.x = x; me.y = y + 220; }
@@ -857,7 +859,11 @@
       save(); Net.sendMe(meNet(), true); openAltar(); }); }
   function startAvici(){ const st = Object.assign({}, F.boss(HELL_G)); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*AVICI.mult*AVICI_ESS_K*(1 + HELL_REB.stat*hellCyc(S))*(k === 'atk' ? AVICI.atkK : k === 'hp' ? AVICI.hpK : 1);
     beginBossFight({ kind: 'avici', g: S.t, B: AVICI, st, form: FORM_HELL[2], jump: 2, el: AVICI.phases[0], bp: { pas: AVICI.pas.slice(), prank: Object.fromEntries(AVICI.pas.map(k => [k, PASSIVE_RANK_MAX])) } });
-    fight.av = { ph: 0, rev: false, armor: st.hp*AVICI.armor, armorMax: st.hp*AVICI.armor }; fight.Rt.name = AVICI[S.lang]; fight.intro = [`🕳 ${T('avName')}`].concat(fight.intro); }
+    const arm = st.hp*AVICI.armor*(avSolved() ? 1 : AV_UNSOLVED_ARMOR); fight.av = { ph: 0, rev: false, armor: arm, armorMax: arm }; fight.Rt.name = AVICI[S.lang]; fight.intro = [`🕳 ${T('avName')}`].concat(fight.intro); }
+  const avSolved = () => { const f = (hellS().avFire || []); return f.length === AVICI.phases.length && f.every((e, k) => e === AVICI.phases[k]); };
+  function lightBrazier(i){ const H = hellS(), b = AV_BRAZIERS[i]; H.avFire = H.avFire || []; if (H.avFire.includes(b.el)) return;
+    if (b.el !== AVICI.phases[H.avFire.length]) { H.avFire = []; flash('#000', 0.8); sfx.lose(); save(); return; } // wrong → every flame dies
+    H.avFire.push(b.el); flash(EL_COL[b.el] || '#ff6040', 0.35); sfx.transform(); if (avSolved()) setTimeout(() => { flash('#ff2010', 1); sfx.title(); }, 400); save(); }
   function checkTop(){ // v2.9: the highest point of this version → "await the next update" (once per version)
     const H = S.hell || {}; if (!H.avici || towerFloor(S.t) <= TOWER_TOP || S.topSeen === GAME_VERSION) return; S.topSeen = GAME_VERSION; save();
     setTimeout(() => { flash('#ffe8a0', 1.2); sfx.title(); modal(`<h2 style="color:#ffe8a0">🏔 ${T('topT')}</h2><p>${esc(T('topD'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 2500); }
@@ -997,6 +1003,7 @@
         if (!sealed && K) { const [bx, by] = hallPos(i); list.push({ y: by, f: () => { const [sx, sy] = w2s(bx, by), sz = 150*cam.z, hel = hall.el === 'rot' ? EL_ROT[Math.floor(time/3) % 5] : hall.el, kd = isDead(bossKey(i)); if (kd) {} else if (hel && R.elemAura) R.elemAura(ctx, sx, sy, sz, time, hel, true); else R.bossAura(ctx, sx, sy, sz, time, 10, 0); if (kd) ctx.globalAlpha = 0.3; ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1);
           R.boss(ctx, K.id, 0, 0, sz, time, { hue: K.hue, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();
           ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.globalAlpha = 1; ctx.fillStyle = kd ? '#a88' : '#ff8a60'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText(`🔥 ${K[S.lang]}${kd ? ' · ✝ ' + T('bossDead') : i < H_.cl ? ' · ✓' : ''}`, sx, sy + 24*cam.z); ctx.shadowBlur = 0; } }); } }
+      if (H_.cl >= HELL.halls && vis(hellMidX(aviciY()), aviciY(), 1100)) for (const b of AV_BRAZIERS) { const bx = hellMidX(aviciY()) + b.dx, by = aviciY() + b.dy, lit = (H_.avFire || []).includes(b.el); list.push({ y: by, f: () => { const [sx, sy] = w2s(bx, by); R.brazier(ctx, sx, sy, cam.z, time, b.el, lit); } }); } // v2.10.11 puzzle
       { const ay = aviciY(), [ax, aby] = aviPos(); if (vis(hellMidX(ay), ay, 900) && H_.cl >= HELL.halls - 1) list.push({ y: aby, f: () => { const [sx, sy] = w2s(hellMidX(ay), ay); R.aviciPit(ctx, sx, sy, cam.z, time, H_.cl >= HELL.halls, !!H_.avici, `🕳 ${T('avName')}`, H_.cl >= HELL.halls ? AVICI[S.lang] + (H_.avici ? ' · ✓' : '') : T('avLock'));
         if (H_.cl >= HELL.halls) { const [bx, by] = w2s(ax, aby), sz = 175*cam.z; R.elemAura(ctx, bx, by, sz, time, ['water', 'fire', 'thunder', 'dark'][Math.floor(time/2.5) % 4], true); ctx.save(); ctx.translate(bx, by); ctx.scale(-1, 1); if (isDead('av')) ctx.globalAlpha = 0.3; R.boss(ctx, AVICI.id, 0, 0, sz, time, { hue: 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore(); ctx.globalAlpha = 1; } } }); }
       { const [wx, wy] = wheelPos(); if (H_.cl >= HELL_REB.needCl && vis(wx, wy)) list.push({ y: wy, f: () => { const [sx, sy] = w2s(wx, wy); R.hellWheel(ctx, sx, sy, cam.z, time, `☸ ${T('hellReb')}${H_.cyc ? ' · ' + T('hellCyc').replace('{n}', H_.cyc) : ''}`); } }); }

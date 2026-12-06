@@ -28,3 +28,21 @@
       ctx.fillStyle = '#dff8ff'; ctx.textBaseline = 'middle'; ctx.fillText(line, 0, by + bh/2); ctx.textBaseline = 'alphabetic'; }
     ctx.restore(); };
 })();
+// v2.10.11 — Avīci braziers (puzzle). Cold: dark bowl + a faint glyph of its element. Lit: a tall flame of that element.
+(() => {
+  const TAU = Math.PI*2;
+  R.brazier = (ctx, sx, sy, z, time, el, lit) => {
+    const s = z, cols = el === 'ld' ? ['#fff4c8', '#b07aff'] : [EL_COL[el], EL_COL[el]];
+    ctx.save(); ctx.translate(sx, sy);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0, 4*s, 34*s, 10*s, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#2a1410'; ctx.fillRect(-6*s, -22*s, 12*s, 24*s); ctx.fillRect(-16*s, -2*s, 32*s, 6*s);
+    ctx.fillStyle = '#3a1c14'; ctx.beginPath(); ctx.moveTo(-28*s, -30*s); ctx.lineTo(28*s, -30*s); ctx.lineTo(18*s, -18*s); ctx.lineTo(-18*s, -18*s); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#120806'; ctx.lineWidth = 2*s; ctx.stroke();
+    if (!lit) { ctx.globalAlpha = 0.25 + 0.1*Math.sin(time*1.5 + sx); ctx.font = `${14*s}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(el === 'ld' ? '☯' : EL_ICO[el], 0, -8*s); ctx.globalAlpha = 1; }
+    else { ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) { const h = (46 + i*10)*s*(1 + 0.08*Math.sin(time*7 + i)), w = (18 - i*4)*s, c = cols[i % 2];
+        const g = ctx.createLinearGradient(0, -30*s, 0, -30*s - h); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = 0.55 - i*0.12;
+        ctx.beginPath(); ctx.moveTo(-w, -30*s); ctx.quadraticCurveTo(-w*0.6 + Math.sin(time*5 + i)*4*s, -30*s - h*0.6, Math.sin(time*3 + i)*5*s, -30*s - h); ctx.quadraticCurveTo(w*0.6, -30*s - h*0.6, w, -30*s); ctx.closePath(); ctx.fill(); }
+      const gl = ctx.createRadialGradient(0, -40*s, 2, 0, -40*s, 70*s); gl.addColorStop(0, cols[0]); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.25; ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, -40*s, 70*s, 0, TAU); ctx.fill(); }
+    ctx.restore(); };
+})();
