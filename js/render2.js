@@ -25,7 +25,7 @@
     for (let i = 0; i < 18; i++) { const ph = (time*0.6 + i*0.137) % 1; ctx.fillStyle = hsl(F_.h, F_.s, Math.min(95, F_.l + 20), (1 - ph)*0.8);
       ctx.fillRect(cx + Math.sin(i*12.9898)*w*0.9, cy - ph*h*2.2, 3, 3); }
     if (F_.sparks && Math.random() < 0.6) { ctx.strokeStyle = 'rgba(255,255,220,0.9)'; ctx.lineWidth = 1.5; for (let i = 0; i < 3; i++) { const sx = cx + rnd(-w, w), sy = ay + rnd(-h, h*0.6); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + rnd(-10, 10), sy + rnd(-10, 10)); ctx.stroke(); } }
-    if (F_.bolt) { ctx.strokeStyle = F_.dark ? 'rgba(200,120,255,0.9)' : (F_.h > 330 || F_.h < 20 ? 'rgba(255,90,90,0.95)' : 'rgba(190,235,255,0.95)'); ctx.lineWidth = 2; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+    if (F_.bolt) { ctx.strokeStyle = F_.corrupt ? 'rgba(255,50,30,0.95)' : F_.dark ? 'rgba(200,120,255,0.9)' : (F_.h > 330 || F_.h < 20 ? 'rgba(255,90,90,0.95)' : 'rgba(190,235,255,0.95)'); ctx.lineWidth = 2; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
       const nb = 2 + Math.floor(Math.random()*3); for (let b = 0; b < nb; b++) { let px = cx + rnd(-w, w), py = ay + rnd(-h, h*0.5); ctx.beginPath(); ctx.moveTo(px, py); for (let j = 0; j < 6; j++) { px += rnd(-18, 18); py += rnd(-20, 20); ctx.lineTo(px, py); } ctx.stroke(); } ctx.shadowBlur = 0; }
     ctx.restore();
   };

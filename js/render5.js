@@ -59,6 +59,16 @@
       g.addColorStop(0, 'rgba(255,210,120,0.9)'); g.addColorStop(0.3, 'rgba(255,120,30,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, ey, r*2.4, 0, TAU); ctx.fill(); ctx.restore();
       ctx.fillStyle = '#020102'; ctx.beginPath(); ctx.arc(cx, ey, r, 0, TAU); ctx.fill(); }
     if (F_.rainbow) { const h0 = F_.h; F_.h = (time*90) % 360; baseBossAura(ctx, cx, cy, S, time, i, boost); F_.h = h0; return; }
+    if (F_.corrupt) { // v2.10.11 GodK · Demonized: the rainbow GodK aura being eaten by hellfire (c = 1…3, deeper = darker)
+      const c = F_.corrupt, G = BOSS_FORMS[FORM_GODK], h0 = G.h, fade = [0, 0.6, 0.32, 0.14][c];
+      ctx.save(); ctx.globalAlpha = fade; G.h = (time*90) % 360; baseBossAura(ctx, cx, cy, S, time, FORM_GODK, boost); G.h = h0; ctx.restore();
+      const d0 = F_.dark; F_.dark = c >= 3 ? 1 : 0; ctx.save(); ctx.globalAlpha = [0, 0.55, 0.8, 1][c]; baseBossAura(ctx, cx, cy, S, time*1.15, i, boost); ctx.restore(); F_.dark = d0;
+      ctx.save(); const ay = cy - S*0.55, core = ctx.createRadialGradient(cx, ay, 0, cx, ay, S*0.34);
+      core.addColorStop(0, `rgba(0,0,0,${0.18 + 0.2*c})`); core.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = core; ctx.beginPath(); ctx.arc(cx, ay, S*0.34, 0, TAU); ctx.fill();
+      if (c >= 2) for (let k = 0; k < 2 + c; k++) { const a = time*0.7 + k*TAU/(2 + c), rx = cx + Math.cos(a)*S*0.42, ry = ay + Math.sin(a)*S*0.3 - Math.sin(time*2 + k)*S*0.04, r = S*0.035;
+        ctx.globalAlpha = 0.28 + 0.14*Math.sin(time*3 + k); ctx.fillStyle = '#e8d8d0'; ctx.beginPath(); ctx.arc(rx, ry, r, 0, TAU); ctx.fill(); ctx.fillRect(rx - r*0.55, ry + r*0.6, r*1.1, r*0.6);
+        ctx.fillStyle = '#300'; ctx.beginPath(); ctx.arc(rx - r*0.38, ry, r*0.28, 0, TAU); ctx.arc(rx + r*0.38, ry, r*0.28, 0, TAU); ctx.fill(); }
+      ctx.restore(); return; }
     if (F_.dual) { const h0 = F_.h; for (const side of [-1, 1]) { ctx.save(); ctx.beginPath(); ctx.rect(side < 0 ? cx - 1e4 : cx, cy - 1e4, 1e4, 2e4); ctx.clip(); F_.h = side < 0 ? h0 : F_.h2;
       baseBossAura(ctx, cx, cy, S, time*(side < 0 ? 1 : 1.13), i, boost); ctx.restore(); } F_.h = h0; return; }
     baseBossAura(ctx, cx, cy, S, time, i, boost);

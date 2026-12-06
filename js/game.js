@@ -15,7 +15,8 @@
   function migrate(o){ // v1.5 inserted 50 titles: convert old title numbers (saves without tv:2)
     if (o && !o.tv) { if (typeof o.t === 'number') o.t = OT(o.t); if (typeof o.best === 'number') o.best = OT(o.best); o.tv = 2; } return o; }
   function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); }
-  function xeno2108(){ const X = S.xeno; if (!X) return; if (X.lv > XENO_LV_MAX) { S.comp = S.comp || {}; S.comp.xeno2108 = X.lv; X.lv = XENO_LV_MAX; S.xenoCapMsg = 1; } if (X.lv >= XENO_LV_MAX) X.xp = 0; } // v2.10.8: Xeno level capped at 60 (player decision; old level kept in S.comp)
+  function xeno2108(){ const X = S.xeno; if (!X) return; if (X.lv > XENO_LV_MAX) { S.comp = S.comp || {}; S.comp.xeno2108 = X.lv; X.lv = XENO_LV_MAX; S.xenoCapMsg = 1; } if (X.lv >= XENO_LV_MAX) X.xp = 0;
+    if ((S.comp || {}).xeno2108 > XENO_LV_MAX && !S.comp.xenoE) { S.comp.xenoE = 1; if ((S.E || 0) < XENO_COMP_E) { S.comp.xenoEold = S.E; S.E = XENO_COMP_E; S.xenoCapMsg = 1; } } } // v2.10.11 compensation // v2.10.8: Xeno level capped at 60 (player decision; old level kept in S.comp)
   function reb2105(){ const H = S.hell; if (!H || S.mig2105) return; S.mig2105 = 1; H.cyc = H.cyc || 0; H.dead = {}; } // v2.10.5: old cycle strength removed; every boss alive again
   function cyc2103(){ const H = S.hell; if (!H || S.mig2103) return; S.mig2103 = 1; H.cycTop = Math.min(HELL_REB.max, Math.max(H.cycTop || 0, H.cyc || 0, H.cl >= HELL_REB.needCl ? 1 : 0)); H.cyc = Math.min(H.cyc || 0, HELL_REB.max); } // old saves: keep reached cycle, clamp to 5
   function refund27(){ if (S.mig27) return; S.mig27 = 1; // v2.7: over-125 players → floor-125 standard Essence + 5 h of Hell farming as Dust (old values kept in S.comp)
@@ -125,7 +126,7 @@
     if (!ok) { toast(T('joinFail')); return; }
     scene = 'world'; $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('langBtn').style.display = 'none';
     $('roomCode').textContent = '#' + code; refreshHUD(true); pushLB();
-    if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
+    if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p>${(S.comp || {}).xenoEold !== undefined ? `<p>${esc(T('xenoCompD').replace('{e}', fmt(XENO_COMP_E)))}</p>` : ''}<div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
     if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
     if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
     if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
@@ -563,7 +564,8 @@
       fight.intro = [T('towerFloor').replace('{n}', tw.fl)].concat(fight.intro);
       if (tw.guardian) setTimeout(() => { if (fight && fight.tower === tw) { bigBanner(T('towerGuardian'), tw.name, `hsl(${B.hue},100%,65%)`); flash('#fff', 0.5); sfx.transform(); } }, 300); }
     if (aff.includes('void')) fight.L.st = Object.assign({}, fight.L.st, { crit: 0 });
-    if (['boss', 'rift', 'roam', 'sanct', 'xeno'].includes(o.kind) && B.id !== 'finalmirror') fight.mech = F.transformMech(o.mechG || g, o.kind === 'boss' && isRealmEnd(g));
+    if (B.mech) fight.mech = B.mech; // v2.10.10: a boss can carry its own transformation [heal share, attack ×] in data (any fight kind)
+    else if (['boss', 'rift', 'roam', 'sanct', 'xeno'].includes(o.kind) && B.id !== 'finalmirror') fight.mech = F.transformMech(o.mechG || g, o.kind === 'boss' && isRealmEnd(g));
     if (o.bp) { fight.Rt.pas = o.bp.pas.slice(); fight.Rt.prank = o.bp.prank; } // v2.3 Tower boss talents
     if (o.queen) { fight.mech = null; fight.q = { shield: st.hp*QUEEN_CFG.shield, shieldMax: st.hp*QUEEN_CFG.shield, adapt: 0, enr: false, rev: false }; fight.Rt.name = S.lang === 'vi' ? B.vi : B.en; }
     if (aff.includes('mimic') && fight.L.pas.length) { fight.Rt.pas = [fight.L.pas[0]]; fight.Rt.prank = fight.L.prank; fight.Rt.shards = S.shards || 0; } // v2.1 Assimilate
@@ -643,7 +645,7 @@
         if (f.q && !f.q.enr && f.Rt.hp < f.Rt.st.hp*0.5) { f.q.enr = true; f.Rt.st = Object.assign({}, f.Rt.st, { atk: f.Rt.st.atk*QUEEN_CFG.enrage }); bigBanner('🔥', T('qEnr'), '#ff6040'); flash('#ff3020', 0.5); } // ④
         if (f.mech && !f.mechDone && f.Rt.hp < f.Rt.st.hp*0.5) { f.mechDone = true; f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*f.mech[0]*hk); f.Rt.st = Object.assign({}, f.Rt.st, { atk: f.Rt.st.atk*f.mech[1] }); f.aBoost = 1;
           if (f.transformed) { flash('#ff4060', 0.5); sfx.transform(); bigBanner(T('awaken'), f.Rt.name, '#ff6a80'); } }
-        if (f.kind !== 'pvp' && !f.transformed && f.Rt.hp < f.Rt.st.hp*0.5) { f.transformed = true; f.form = Math.min(BOSS_FORMS.length - 1, f.form + f.jump); f.aBoost = 1;
+        if (f.kind !== 'pvp' && !f.transformed && f.Rt.hp < f.Rt.st.hp*0.5) { f.transformed = true; f.form = f.form >= FORM_HELL[0] ? f.form : Math.min(FORM_GODK, f.form + f.jump); f.aBoost = 1;
           f.Rt.name = bossName(f.B, f.form) + (f.nmTier ? ' · ' + ROMAN(f.nmTier) : ''); const FF = BOSS_FORMS[f.form]; flash(`hsl(${FF.h},${FF.s}%,${FF.l}%)`, 0.7); sfx.transform();
           bigBanner(T('transform'), f.Rt.name, `hsl(${FF.h},${FF.s}%,${Math.max(60, FF.l)}%)`); }
         if (AF.includes('enrage')) f.enr *= 1.06; if (AF.includes('regen')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*0.03*hk);
@@ -843,7 +845,7 @@
     beginBossFight({ kind: 'hmob', g: S.t, B, st, form: 6, jump: 0, el: M.el || (ELEMENTS.includes(hall.el) ? hall.el : null), mob: M.id }); fight.zone = zi; fight.transformed = true; fight.mech = null; fight.Rt.name = M[S.lang]; }
   function startHall(i, gd){ const hall = HALLS[i], duo = HALL_DUO[i], B = gd ? Object.assign({ hell: 1, hue: 0, intro: { en: [T('hallGuard')], vi: [T('hallGuard')] } }, duo.guard) : HELL_KINGS[hall.king], st = Object.assign({}, F.boss(HELL_G));
     const m = HALL_MULT[i]*HALL_ESS_K[i]*(gd ? GUARD_MULT[i] : 1)*(1 + HELL_REB.stat*hellCyc(S)); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*m; const el = gd ? duo.guard.el : hall.el;
-    beginBossFight({ kind: 'hall', i, g: S.t, B, st, form: 12, jump: 1, el: el === 'rot' ? EL_ROT[0] : el, bp: { pas: B.pas.slice(), prank: Object.fromEntries(B.pas.map(k => [k, PASSIVE_RANK_MAX])) } }); fight.gd = !!gd; if (el === 'rot') fight.rot = 1;
+    beginBossFight({ kind: 'hall', i, g: S.t, B, st, form: FORM_HELL[i < 5 ? 0 : 1], jump: 1, el: el === 'rot' ? EL_ROT[0] : el, bp: { pas: B.pas.slice(), prank: Object.fromEntries(B.pas.map(k => [k, PASSIVE_RANK_MAX])) } }); fight.gd = !!gd; if (el === 'rot') fight.rot = 1;
     fight.Rt.name = B[S.lang] + (hellCyc(S) ? ' · ' + T('hellCyc').replace('{n}', hellCyc(S)) : ''); fight.intro = [`🔥 ${hall[S.lang]}`].concat(fight.intro); }
   function openAltar(){ const H = hellS(), els = Object.keys(SOUL_POOL).filter(e => (H.souls[e] || 0) > 0 || SOUL_POOL[e].some(id => H.pets[id]));
     const block = e => `<div class="petRow" style="border-color:${EL_COL[e]}"><div style="flex:1;text-align:left"><b style="color:${EL_COL[e]}">${EL_ICO[e]} ${T('soul')}: ${H.souls[e] || 0}</b><br>${SOUL_POOL[e].map(id => `<span class="chip" style="border-color:${EL_COL[e]}">${PETS[id][S.lang]}${H.pets[id] ? ' ✓ +' + (H.pets[id].dup || 0) + '%' : ''}</span>`).join(' · ')}</div>
@@ -854,7 +856,7 @@
       else { H.pets[id] = { lv: 1, dup: 0 }; if (!H.pet) H.pet = id; flash('#ffb060', 0.9); sfx.title(); bigBanner('🐾 ' + T('newPet'), `${EL_ICO[P.el]} ${P[S.lang]}`, EL_COL[P.el]); }
       save(); Net.sendMe(meNet(), true); openAltar(); }); }
   function startAvici(){ const st = Object.assign({}, F.boss(HELL_G)); for (const k of ['hp', 'atk', 'def']) st[k] *= TOWER_HELL_M*AVICI.mult*AVICI_ESS_K*(1 + HELL_REB.stat*hellCyc(S))*(k === 'atk' ? AVICI.atkK : k === 'hp' ? AVICI.hpK : 1);
-    beginBossFight({ kind: 'avici', g: S.t, B: AVICI, st, form: 12, jump: 2, el: AVICI.phases[0], bp: { pas: AVICI.pas.slice(), prank: Object.fromEntries(AVICI.pas.map(k => [k, PASSIVE_RANK_MAX])) } });
+    beginBossFight({ kind: 'avici', g: S.t, B: AVICI, st, form: FORM_HELL[2], jump: 2, el: AVICI.phases[0], bp: { pas: AVICI.pas.slice(), prank: Object.fromEntries(AVICI.pas.map(k => [k, PASSIVE_RANK_MAX])) } });
     fight.av = { ph: 0, rev: false, armor: st.hp*AVICI.armor, armorMax: st.hp*AVICI.armor }; fight.Rt.name = AVICI[S.lang]; fight.intro = [`🕳 ${T('avName')}`].concat(fight.intro); }
   function checkTop(){ // v2.9: the highest point of this version → "await the next update" (once per version)
     const H = S.hell || {}; if (!H.avici || towerFloor(S.t) <= TOWER_TOP || S.topSeen === GAME_VERSION) return; S.topSeen = GAME_VERSION; save();
@@ -882,7 +884,7 @@
   function startHG(i){ // v2.5 Ghost Gate guardian — as hard as the Empress, scaled to the player's floor
     const q = HELL_GATE.guards[i], B = q.B(), g = Math.max(S.t, MAX_TITLE - 1 + QUEEN_FLOOR), m = q.mult*TOWER_HELL_M*(hellPast(g) ? QUEEN_CFG.multPast/QUEEN_CFG.mult : 1);
     const st = Object.assign({}, F.boss(g)); st.hp *= m; st.atk *= m; st.def *= m;
-    beginBossFight({ kind: 'hg', i, g: S.t, B, st, form: 12, jump: 1, bp: { pas: B.pas.slice(), prank: Object.fromEntries(B.pas.map(k => [k, PASSIVE_RANK_MAX])) } });
+    beginBossFight({ kind: 'hg', i, g: S.t, B, st, form: FORM_HELL[0], jump: 1, bp: { pas: B.pas.slice(), prank: Object.fromEntries(B.pas.map(k => [k, PASSIVE_RANK_MAX])) } });
     fight.Rt.name = `${T('hgGuard')} · ${B[S.lang]}`; fight.intro = [`☠ ${T('hgName')}`].concat(fight.intro); }
   function startXeno(i){ const B = XENO_BOSSES[i], st = F.boss(B.ref);
     beginBossFight({ kind: 'xeno', i, g: S.t, mechG: B.ref, B, st, form: 11, jump: 1 }); }
