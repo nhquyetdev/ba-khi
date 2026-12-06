@@ -76,6 +76,9 @@
   // ---------------- Input ----------------
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'e') interact(); });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+  // v2.10.15: a key held while the tab/window loses focus never gets its keyup → clear every held key (and the joystick) on blur / tab hide
+  const releaseAll = () => { for (const k in keys) keys[k] = false; if (typeof joy !== 'undefined' && joy.on) { joy.on = false; joy.dx = joy.dy = 0; try { showJoy(); } catch (e) {} } };
+  addEventListener('blur', releaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   const joy = { on: false, id: null, sx: 0, sy: 0, dx: 0, dy: 0 };
   cv.addEventListener('pointerdown', e => {
     ac();
@@ -170,7 +173,7 @@
     const ev = eventAt(Date.now()); const evOpen = ev.active && S.buffEv !== ev.idx;
     $('hEvent').innerHTML = evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Date.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Date.now())))}</span>`;
     $('capMsg').style.display = capped() ? 'block' : 'none';
-    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
+    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap >= 140 && !(S.hell || {}).avici ? T('towerNeedAv') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
     else $('capMsg').textContent = T('capReached');
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
@@ -512,7 +515,7 @@
       const owed = queenOwed(), fl = owed ? QUEEN_FLOOR : towerFloor(g), B = towerBoss(fl), aff = towerAffixes(fl, Date.now()), ids = aff.map(a => a.id), st = Object.assign({}, F.boss(g)), guardian = fl % 10 === 0;
       if (guardian) { st.hp *= 1.3; st.atk *= 1.15; }
       if (fl >= TOWER_NEW_FROM) { st.hp *= TOWER_HELL_M; st.atk *= TOWER_HELL_M; st.def *= TOWER_HELL_M; } // v2.3: talents era
-      const tel = !B.queen && towerFloorEl(fl); if (tel) { const m = towerElMult(fl); st.hp *= m; st.atk *= m; st.def *= m; ids.length = 0; } // v2.9 elemental floors 126–140
+      const tel = !B.queen && towerFloorEl(fl); if (tel) { const m = towerElMult(fl); st.hp *= m; st.atk *= m; st.def *= m; ids.length = 0; } if (B.jail) { st.hp *= JAIL.hpK; st.atk *= JAIL.atkK; } // v2.10.14 // v2.9 elemental floors 126–140
       if (B.queen) { const qm = owed ? QUEEN_CFG.multPast : QUEEN_CFG.mult; st.hp *= qm; st.atk *= qm; st.def *= qm; ids.length = 0; } // v2.4: no weekly affixes — only her own law
       beginBossFight({ kind: 'boss', g, B, st, form: towerForm(fl), jump: 1, bp: B.queen ? null : towerBossPas(fl, B), queen: !!B.queen, el: tel || null, tower: { fl, owed, aff: ids, guardian, hell: !!B.hell, name: towerBossName(B, fl, S.lang) } }); return; }
     beginBossFight({ kind: 'boss', g, B: bossFor(g), st: F.boss(g), form: bossForm(g), jump: isRealmEnd(g) ? 2 : 1 }); }
@@ -572,6 +575,9 @@
     if (aff.includes('mimic') && fight.L.pas.length) { fight.Rt.pas = [fight.L.pas[0]]; fight.Rt.prank = fight.L.prank; fight.Rt.shards = S.shards || 0; } // v2.1 Assimilate
     if (o.kind === 'xeno') fight.Rt.name = S.lang === 'vi' ? B.vi : B.en;
     if (o.kind === 'hmob' || o.kind === 'hall' || o.kind === 'avici' || o.el) { fight.hell = 1; fight.Rt.el = o.el || null; fight.pet = petFight(); fight.mob = o.mob; if (fight.pet && fight.pet.pas === 'shield') fight.petShield = fight.L.st.hp*0.25; if (fight.pet && fight.pet.pas === 'purge') fight.L.petPurge = true; } // v2.7 elements + pets
+    if (B.jail) { fight.jail = B.jail; // v2.10.14 Tower 141–145 mechanics
+      if (B.jail === 'mute' && fight.L.pas.length) fight.muted = fight.L.pas.shift();
+      if (B.jail === 'duo') { fight.duo = { i: 0, hp2: st.hp }; fight.Rt.name = B.names[0][S.lang] + ' · ' + B.names[1][S.lang]; } }
     if (o.kind === 'sanct') fight.Rt.name = (S.lang === 'vi' ? B.vi : B.en) + (o.nmTier ? ' · ' + ROMAN(o.nmTier) : '');
     S.bestiary = S.bestiary || {}; const be = S.bestiary[B.id] || (S.bestiary[B.id] = { k: 0 }); be.w = o.tower ? 'tower' : o.kind === 'boss' ? (B.id === 'finalmirror' ? 'final' : 'gate') : o.kind;
     scene = 'fight'; $('hud').classList.add('dim'); $('fightUI').style.display = 'block'; $('fightHelp').style.display = 'block'; sfx.beat();
@@ -591,6 +597,7 @@
     return hook === 'onDeath' ? false : d; }
   const dead = (f, me, foe) => { if (me.hp > 0) return false;
     if (f.av && me === f.Rt && !f.av.rev) { f.av.rev = true; me.hp = me.st.hp*AVICI.revive; f.av.armor = f.av.armorMax*AVICI.armorRev; bigBanner('🕳', AVICI[S.lang], '#ff3020'); flash('#000', 1); sfx.transform(); return false; } // Phong Đô rises once
+    if (f.duo && me === f.Rt && f.duo.i === 0) { f.duo.i = 1; me.hp = f.duo.hp2; me.el = f.B.duo[1]; me.fx = {}; f.Rt.name = f.B.names[1][S.lang]; bigBanner('⚫', f.B.names[1][S.lang], '#c0c0c0'); flash('#000', 0.7); sfx.transform(); return false; } // v2.10.14: the second Impermanence steps in
     if (f.pet && me === f.L && f.pet.pas === 'rise' && !f.petRose) { f.petRose = 1; me.hp = me.st.hp*0.2; bigBanner('🔥', PETS[f.pet.id][S.lang], EL_COL.fire); flash('#ffb060', 0.6); return false; } // Tiểu Phượng
     if (f.q && me === f.Rt && !f.q.rev) { f.q.rev = true; me.hp = me.st.hp*QUEEN_CFG.revive; f.q.shield = f.q.shieldMax; // ⑤ the ending is already written
       bigBanner(T('qQuote'), T('qRev'), '#ffe9a8'); flash('#fff', 1); sfx.transform(); f.nums.push({ side: 'R', v: 0, rev: 1, life: 1.4, ox: 0 }); return false; }
@@ -601,13 +608,15 @@
     const q = Math.min(3, Math.floor((1 - Math.max(0, f.Rt.hp)/f.Rt.st.hp)*4)); if (q !== f.ph4) { f.ph4 = q; if (f.round > 1) { const X_ = XAFFIXES.find(x => x.id === XPHASES[q]); bigBanner('♻', X_.ico + ' ' + X_[S.lang], '#b080ff'); sfx.transform(); } } return a.concat([XPHASES[q]]); }
   function hitCalc(att, def, rng){ let d = F.dmg(att.atk, def.def) * (0.9 + rng()*0.2); const crit = rng() < att.crit; if (crit) d *= 2.5; return [d, crit]; }
   function petStrike(f){ // v2.7: the pet's elemental strike (one per round) + its passive
-    const p = f.pet, P = PETS[p.id], c = f.rng() < f.L.st.crit; let d = F.dmg(f.L.st.atk, f.Rt.st.def)*((f.kind === 'hall' || f.kind === 'avici' || f.tower) ? 0.6 + f.rng()*0.8 : 0.9 + f.rng()*0.2)*elRatio(p.lv)*(1 + (p.dup || 0)/100)*elMult(p.el, f.Rt.el);
+    const p = f.pet, P = PETS[p.id]; if (f.jail === 'cut' && f.round % JAIL.cutEvery === 0) { f.nums.push({ side: 'R', v: 0, miss: 1, cut: 1, life: 0.9, ox: 0 }); return 0; } const c = f.rng() < f.L.st.crit; let d = F.dmg(f.L.st.atk, f.Rt.st.def)*((f.kind === 'hall' || f.kind === 'avici' || f.tower) ? 0.6 + f.rng()*0.8 : 0.9 + f.rng()*0.2)*elRatio(p.lv)*(1 + (p.dup || 0)/100)*elMult(p.el, f.Rt.el);
     if (f.av) { if (f.av.armor > 0) d = 0; d *= 1 - AVICI.phDef*f.av.ph; } if (c) d *= 2.5; if (p.pas === 'molten' && f.L.hp < f.L.st.hp*0.5) d *= 1.6; if (p.pas === 'first' && f.round <= 3) d *= 2.2; if (p.pas === 'execute' && f.Rt.hp < f.Rt.st.hp*0.15) d *= 3; if (f.q) d *= 1 - f.q.adapt;
     f.Rt.hp -= d; f.Rt.hurt = 0.25; f.nums.push({ side: 'R', v: d, crit: c, el: p.el, life: 1.1, ox: (Math.random() - 0.5)*80 });
     if (p.pas === 'burn' || p.pas === 'chain') { const b = d*(p.pas === 'chain' ? 0.5 : 0.3); f.Rt.hp -= b; f.nums.push({ side: 'R', v: b, el: p.el, life: 0.9, ox: 40 + Math.random()*20 }); }
     const pk = healKeep(f.Rt); // v2.10.11 fix: pet healing now respects the boss's Purify (like the Lifesteal talent)
     if (p.pas === 'leech') f.L.hp = Math.min(f.L.st.hp, f.L.hp + d*0.25*pk); if (p.pas === 'bless' && c) f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.08*pk); if (p.pas === 'heal') f.L.hp = Math.min(f.L.st.hp, f.L.hp + f.L.st.hp*0.04*pk);
-    f.beams.push({ from: 'L', life: 0.3, crit: c, el: p.el }); return dead(f, f.Rt, f.L) ? 1 : 0; }
+    f.beams.push({ from: 'L', life: 0.3, crit: c, el: p.el }); if (dead(f, f.Rt, f.L)) return 1;
+    if (f.jail === 'thornEl' && d > 0) { const td = f.L.st.hp*JAIL.thorn; f.L.hp -= td; f.L.hurt = 0.25; f.nums.push({ side: 'L', v: td, el: 'dark', life: 0.9, ox: 30 }); if (dead(f, f.L, f.Rt)) { f.L.hp = 0; return 2; } } // Iron Tree: thorns answer the elemental strike
+    return 0; }
   function fightStep(dt){
     const f = fight; f.timer += dt; f.L.hurt = Math.max(0, f.L.hurt - dt); f.Rt.hurt = Math.max(0, f.Rt.hurt - dt); f.L.atk = Math.max(0, f.L.atk - dt*2); f.Rt.atk = Math.max(0, f.Rt.atk - dt*2);
     if (f.phase === 'intro') { if (f.timer > 3.2) { f.phase = 'fight'; f.timer = 0; bigBanner('', T('fightStart'), '#f33'); } return; }
@@ -667,6 +676,10 @@
         }
         if (f.kind !== 'pvp' && anyCrit) flash('#300', 0.6); if (f.tower) f.shake = Math.min(14, 3 + f.tower.fl/8);
         if (over2) { end(over2 === 1); break; }
+        if (f.duo && f.duo.i === 0 && !stun) { let [d, c] = hitCalc(f.Rt.st, f.L.st, f.rng); if (f.pet) d *= elMult(f.B.duo[1], f.pet.el); if (f.pet && (f.pet.pas === 'mist' || f.pet.pas === 'curse')) d *= 0.82; // the black one strikes too
+          if (f.petShield > 0) { const a = Math.min(d, f.petShield); f.petShield -= a; d -= a; } d = pas(f, f.L, f.Rt, 'onTake', d, c); f.L.hp -= d; f.L.hurt = 0.25; f.nums.push({ side: 'L', v: d, crit: c, life: 1, ox: 40 }); f.beams.push({ from: 'R', life: 0.3, crit: c });
+          if (dead(f, f.L, f.Rt)) { end(false); break; } }
+        if (f.jail === 'steam') { const d = f.L.st.hp*JAIL.steam; f.L.hp -= d; f.nums.push({ side: 'L', v: d, el: 'fire', life: 0.8, ox: -40 }); if (dead(f, f.L, f.Rt)) { end(false); break; } } // Steamer: the heat never stops
         pas(f, f.L, f.Rt, 'onTurn'); pas(f, f.Rt, f.L, 'onTurn');
         if (f.round >= 70) { end(f.script !== undefined ? f.script : f.kind === 'pvp' ? (f.L.hp/f.L.st.hp >= f.Rt.hp/f.Rt.st.hp) : false); break; }
       }
@@ -1162,6 +1175,7 @@
     // v1.8 affix chips
     { const chips = []; if (f.kind !== 'pvp' && f.B && f.B.trait && TRAITS[f.B.trait]) { const TT = TRAITS[f.B.trait]; chips.push([`${TT.ico} ${TT[S.lang]}`, '#ffb020', 'rgba(50,30,0,0.8)']); }
       (f.aff || []).forEach(id => { const A = AFFIXES.find(a => a.id === id) || XAFFIXES.find(a => a.id === id); if (A) chips.push([`${A.ico} ${A[S.lang]}`, XAFFIXES.includes(A) ? '#40f0ff' : '#ff5060', XAFFIXES.includes(A) ? 'rgba(0,25,40,0.8)' : 'rgba(40,0,10,0.75)']); });
+      if (f.muted && PASSIVES[f.muted]) chips.push([`🔇 ${PASSIVES[f.muted].ico}`, '#d0c8ff', 'rgba(20,10,40,0.85)']); // v2.10.14 Tongue Hell
       if (f.av && f.av.armor > 0) chips.push([`🛡 ${T('avArmor')} ${Math.round(f.av.armor/f.av.armorMax*100)}%`, '#c8d8ff', 'rgba(10,20,40,0.85)']); if (f.av) chips.push([`🕳 ${AVICI.phaseName[f.av.ph][S.lang]}`, '#ff8060', 'rgba(40,5,0,0.8)']);
       if (f.hell && f.Rt.el && !(f.av && f.av.armor > 0)) chips.push([`${EL_ICO[f.Rt.el]} ${T('petEl')} · ${T('immune')} 👊`, EL_COL[f.Rt.el], 'rgba(0,0,0,0.75)']); // v2.8
       if (f.q) { chips.push([`✴ ${T('qPassive')} · ${T('qName')}`, '#ffd040', 'rgba(50,35,0,0.85)']); chips.push([`🛡 ${T('qShield')} ${Math.round(Math.max(0, f.q.shield/f.q.shieldMax)*100)}%`, '#ffe9a8', 'rgba(40,30,0,0.8)']);
