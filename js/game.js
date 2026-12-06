@@ -940,7 +940,7 @@
       if (near) { if (S.sanctMode === 'nightmare' && !nmOpen(S)) S.sanctMode = 'cursed'; const lbl = S.sanctMode === 'nightmare' ? '👁 ' + T('sanctNM') : '⛩ ' + (S.sanctMode === 'cursed' ? T('sanctCursedOn') : T('sanctNormal')); if (el.textContent !== lbl) el.textContent = lbl; el.classList.toggle('red', S.sanctMode !== 'normal'); } }
     { const on = onXeno(), xl = (S.xeno || {}).lv || 0, el = $('hXeno'), show = S.xenoOpen && (on || xl > 0); if (el.style.display !== (show ? 'block' : 'none')) el.style.display = show ? 'block' : 'none';
       if (show) { const tx = '🛸 ' + (xl >= XENO_LV_MAX ? T('xenoAtMax') : T('xenoLv').replace('{n}', xl)); if ($('hXenoLv').textContent !== tx) $('hXenoLv').textContent = tx;
-        const info = on ? [xenoInCrater(me.x, me.y) ? T('xenoCrater') : '', xenoRes > 1 ? T('xenoRes').replace('{n}', xenoRes.toFixed(2)) : ''].filter(Boolean).join(' · ') : ''; if ($('hXenoInfo').textContent !== info) $('hXenoInfo').textContent = info;
+        const info = on && xl < XENO_LV_MAX ? [xenoInCrater(me.x, me.y) ? T('xenoCrater') : '', xenoRes > 1 ? T('xenoRes').replace('{n}', xenoRes.toFixed(2)) : ''].filter(Boolean).join(' · ') : ''; // v2.10.13: crater/resonance only boost Xeno points → hidden at the cap if ($('hXenoInfo').textContent !== info) $('hXenoInfo').textContent = info;
         $('xenoFill').style.width = Math.min(100, ((S.xeno || {}).xp || 0)/XENO_NEED(xl)*100) + '%'; }
       const offMap = Math.abs(me.x) > R.WORLD || Math.abs(me.y) > R.WORLD, nearGate = S.xenoOpen && Math.hypot(me.x - XENO.gate[0], me.y - XENO.gate[1]) < 260;
       const mode = S.xenoOpen && me.y < -R.WORLD && offMap ? 'back' : nearGate ? 'go' : '', b = $('xenoBtn');
@@ -952,7 +952,8 @@
       o.moving = !!o.mv; o.face = o.f; if (o.moving) o.phase = (o.phase||0) + dt*11; }
     Net.sendMe(meNet());
     if (S.trans && transEff(S) > 0) { S.Ef = (S.Ef || 0) + transEff(S)/3600*dt*(me.moving ? 1 : TRANS.stand); if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } } // v2.2 Essence flows with aura
-    { const el = $('hTrans'), txt = S.trans ? T('transHud').replace('{x}', fmt(transEff(S)*(me.moving ? 1 : TRANS.stand))) + ` · 💠 ${fmt(S.E)}` : ''; if (el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? 'block' : 'none'; } }
+    { const k = me.moving ? 1 : TRANS.stand, ev = onXeno() && xenoInCrater(me.x, me.y) && xenoEventAt(Date.now()).active && xenoEvState(S) === 'ok' ? Math.max(transEff(S), XENO_EV.base)*(S.trans ? XENO_EV.mult - 1 : XENO_EV.mult) : 0; // v2.10.13: show the boosted flow during Mưa Sao Hư Tinh
+      const rate = (S.trans ? transEff(S) : 0) + ev, el = $('hTrans'), txt = S.trans || ev ? T('transHud').replace('{x}', fmt(rate*k)) + (ev ? ' ✦' : '') + ` · 💠 ${fmt(S.E)}` : ''; if (el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? 'block' : 'none'; } }
     { const [ax, ay] = xenoAbs(XENO_SPOTS.core), show = !S.trans && onXeno() && Math.hypot(me.x - ax, me.y - ay) < 420, b = $('transBtn'); if (b.style.display !== (show ? 'block' : 'none')) { b.style.display = show ? 'block' : 'none'; b.textContent = T('transDo'); } }
     S.playSec += dt; saveT += dt; lbT += dt;
     if (saveT > 5) { saveT = 0; save(); } if (lbT > 20) { lbT = 0; pushLB(); }
