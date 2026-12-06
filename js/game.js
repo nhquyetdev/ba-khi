@@ -809,12 +809,23 @@
     if (scene !== 'world' || !onXeno()) return; S.xeno = S.xeno || { lv: 0, xp: 0 };
     let n = 0; for (const id in others) { const o = others[id]; if (xenoOn(o.x, o.y) && Math.hypot(o.x - me.x, o.y - me.y) < 600) n++; }
     xenoRes = 1 + XENO_RATE.resPer*Math.min(XENO_RATE.resMax, n);
+    xenoEvTick(dt);
     if (S.xeno.lv >= XENO_LV_MAX) { xeno2108(); return; }
     S.xeno.xp += XENO_RATE.base*(me.moving ? XENO_RATE.moving : 1)*(xenoInCrater(me.x, me.y) ? XENO_RATE.crater : 1)*xenoRes*dt;
     let up = 0; while (S.xeno.lv < XENO_LV_MAX && S.xeno.xp >= XENO_NEED(S.xeno.lv)) { S.xeno.xp -= XENO_NEED(S.xeno.lv); S.xeno.lv++; up++; }
     if (up) { sfx.lvl(); floaters.push({ x: me.x, y: me.y, txt: '🛸 ' + T('xenoLv').replace('{n}', S.xeno.lv), c: '#7ff8ff', life: 1.6 }); toast('🛸 ' + T('xenoUp').replace('{n}', S.xeno.lv), 3000); save(); Net.sendMe(meNet(), true); }
   }
   const xenoAbs = ([a, b]) => [XENO.x + a, XENO.y + b];
+  let xevMsgW = -1;
+  function xevGive(e){ e = Math.min(e, XENO_EV.cap - S.E - (S.Ef || 0)); if (e > 0) S.Ef = (S.Ef || 0) + e; if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } }
+  function xenoEvTick(dt){ // v2.10.13 Mưa Sao Hư Tinh
+    const ev = xenoEventAt(Date.now()); if (!ev.active) return; const st = xenoEvState(S), rate = Math.max(transEff(S), XENO_EV.base);
+    const say = () => { if (xevMsgW !== ev.w) { xevMsgW = ev.w; toast('✦ ' + T(st === 'strong' ? 'xevStrong' : 'xevWeak'), 4500); } };
+    if (xenoInCrater(me.x, me.y)) { if (st === 'ok') xevGive(rate*(S.trans ? XENO_EV.mult - 1 : XENO_EV.mult)/3600*dt*(me.moving ? 1 : TRANS.stand)); else say(); }
+    if (!S.xMet || S.xMet.w !== ev.w) S.xMet = { w: ev.w, got: [] };
+    xenoMeteors(ev.w).forEach((m, i) => { if (ev.t < m.d || S.xMet.got.includes(i) || Math.hypot(me.x - m.x, me.y - m.y) > XENO_EV.reach) return;
+      if (st !== 'ok') return say(); S.xMet.got.push(i); const e0 = S.E; xevGive(rate*XENO_EV.crystalMin/60);
+      floaters.push({ x: m.x, y: m.y - 30, txt: '✦ +' + fmt(Math.max(0, S.E - e0)), c: '#bff6ff', life: 1.8 }); flash('#9ff0ff', 0.25); sfx.lvl(); save(); }); }
   // ---------------- v2.7 Map 3 · Địa Ngục ----------------
   const hallPos = i => [hellMidX(hallY(i)) + (HALL_DUO[i] ? 170 : 0), hallY(i) - 90], guardPos = i => [hellMidX(hallY(i)) - 200, hallY(i) - 40], aviPos = () => [hellMidX(aviciY()), aviciY() - 90], altarPos = () => [hellMidX(hallY(0)) + 330, hallY(0) + 140], wheelPos = () => [hellMidX(hallY(0)) - 330, hallY(0) + 140], bossKey = (i, gd) => i === 'av' ? 'av' : 'h' + i + (gd ? 'g' : 'k'), isDead = k => !!((S.hell || {}).dead || {})[k],
     aliveConquered = () => { const H = S.hell || {}; let n = 0; for (let i = 0; i < Math.min(H.cl || 0, HELL.halls); i++) { if (!isDead(bossKey(i))) n++; if (HALL_DUO[i] && !isDead(bossKey(i, 1))) n++; } if (H.avici && !isDead('av')) n++; return n; }, sealPos = i => [hellMidX(hallY(i) + HELL.plaza), hallY(i) + HELL.plaza - 30];
@@ -974,6 +985,10 @@
       if (xo && nearIsle) list.push({ y: -1e9 - 3, f: () => R.xenoBackdrop(ctx, w2s, cam.z, XENO.x, XENO.y, time, W, H) });
       if (xo && vis(XENO.x, (gy + XENO.y)/2, 3000)) list.push({ y: -1e9 - 2, f: () => R.xenoBridge(ctx, w2s, cam.z, XENO.x, -R.WORLD + 100, XENO.y + 1640, XENO.road, time) });
       if (xo && nearIsle) list.push({ y: -1e9 - 1, f: () => R.xenoIsland(ctx, w2s, cam.z, XENO.x, XENO.y, time) });
+      if (xo && nearIsle) { const ev = xenoEventAt(Date.now()); if (ev.active) { // v2.10.13 Mưa Sao Hư Tinh
+        list.push({ y: 1e9, f: () => R.xenoMeteorSky(ctx, W, H, time) });
+        xenoMeteors(ev.w).forEach((m, i) => { if (ev.t < m.d || !vis(m.x, m.y, 200)) return; const got = S.xMet && S.xMet.w === ev.w && S.xMet.got.includes(i);
+          list.push({ y: m.y, f: () => { const [sx, sy] = w2s(m.x, m.y); R.xenoCrystal(ctx, sx, sy, cam.z, time + i, got, Math.min(1, (ev.t - m.d)/1.5)); } }); }); } }
       if (vis(gx, gy, 500)) list.push({ y: gy, f: () => { const [sx, sy] = w2s(gx, gy), st = S.best < MAX_TITLE ? 'locked' : xo ? 'open' : 'ready';
         R.xenoGate(ctx, sx, sy, cam.z, time, st, st === 'locked' ? '🛸 ???' : '🛸 ' + (xo ? T('xeno') : T('xenoGate') + ' · ' + XENO_BOSSES[0][S.lang] + (xenoReady(0) ? '' : ' · ' + T('sanctCD').replace('{t}', mmss(S.xcd[0] - Date.now()))))); } });
       if (xo) for (const w of ['core', 'spire']) { const [ax, ay] = xenoAbs(XENO_SPOTS[w]); if (!vis(ax, ay, 500)) continue;

@@ -46,3 +46,21 @@
       const gl = ctx.createRadialGradient(0, -40*s, 2, 0, -40*s, 70*s); gl.addColorStop(0, cols[0]); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.25; ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, -40*s, 70*s, 0, TAU); ctx.fill(); }
     ctx.restore(); };
 })();
+// v2.10.13 — Mưa Sao Hư Tinh: a cyan meteor shower over Xeno Isle + fallen crystals on the ground.
+(() => {
+  const TAU = Math.PI*2;
+  R.xenoMeteorSky = (ctx, W, H, time) => { ctx.save();
+    ctx.fillStyle = 'rgba(40,120,170,0.08)'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 14; i++) { const p = (time*0.35 + i*0.137) % 1, x = ((i*0.618 + Math.floor(time*0.35 + i*0.137)*0.31) % 1)*W*1.3 - W*0.15 + p*W*0.25, y = p*H*1.1 - H*0.1, L = 60 + (i % 4)*25;
+      const g = ctx.createLinearGradient(x, y, x - L*0.5, y - L); g.addColorStop(0, 'rgba(200,250,255,0.9)'); g.addColorStop(1, 'rgba(120,220,255,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - L*0.5, y - L); ctx.stroke(); }
+    ctx.restore(); };
+  R.xenoCrystal = (ctx, sx, sy, z, time, got, k) => { ctx.save(); ctx.translate(sx, sy); const s = z;
+    if (k < 1) { ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#cff8ff'; ctx.lineWidth = 3*s; ctx.beginPath(); ctx.moveTo(0, -20*s); ctx.lineTo(-90*s*(1 - k), -400*s*(1 - k)); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (got) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#4a7c88'; ctx.beginPath(); ctx.ellipse(0, 0, 16*s, 5*s, 0, 0, TAU); ctx.fill(); ctx.restore(); return; }
+    ctx.globalAlpha = k; const pul = 0.75 + 0.25*Math.sin(time*4);
+    const gl = ctx.createRadialGradient(0, -14*s, 2, 0, -14*s, 60*s); gl.addColorStop(0, `rgba(150,240,255,${0.55*pul})`); gl.addColorStop(1, 'rgba(150,240,255,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, -14*s, 60*s, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#9ff0ff'; ctx.strokeStyle = '#eaffff'; ctx.lineWidth = 1.5*s;
+    for (const [dx, h, w] of [[0, 34, 9], [-11, 22, 7], [11, 25, 7]]) { ctx.beginPath(); ctx.moveTo(dx*s - w*s, 0); ctx.lineTo(dx*s, -h*s); ctx.lineTo(dx*s + w*s, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.restore(); };
+})();
