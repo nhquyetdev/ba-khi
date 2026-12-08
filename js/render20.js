@@ -1,4 +1,4 @@
-// GodK Bá Khí v2.10.14 — Tower 141–145 bosses (Thập Bát Tầng Địa Ngục): the wardens of four hells + the Impermanence pair
+// GodK Bá Khí v2.10.14/v2.11 — Tower 141–150 bosses (Thập Bát Tầng Địa Ngục): the wardens of four hells + the Impermanence pair
 'use strict';
 (() => {
   const TAU = Math.PI*2, X = R.extra;
@@ -115,5 +115,135 @@
       // chains around the body
       ctx.strokeStyle = 'rgba(140,140,150,0.8)'; ctx.lineWidth = 1.4; for (let c = 0; c < 8; c++) { ctx.beginPath(); ctx.ellipse(-S*0.06 + c*S*0.018, -S*0.55 + Math.sin(c + time)*S*0.01 + c*S*0.012, S*0.01, S*0.006, c, 0, TAU); ctx.stroke(); }
       ctx.restore(); }
+  };
+  // ==================== v2.11 Tower 146–150 ====================
+  // 146 · Ice Mountain Hell — frost-cracked warden, an icicle crown, a glacier slab on its back that sheds snow
+  X.j_icehill = (ctx, S, time, v) => {
+    ctx.save(); ctx.fillStyle = '#cfe8f4'; ctx.strokeStyle = '#7ab0c8'; ctx.lineWidth = 1.5; // glacier on the back
+    ctx.beginPath(); ctx.moveTo(-S*0.42, -S*0.3); ctx.lineTo(-S*0.36, -S*1.15); ctx.lineTo(-S*0.12, -S*1.42); ctx.lineTo(S*0.14, -S*1.3); ctx.lineTo(S*0.38, -S*1.1); ctx.lineTo(S*0.44, -S*0.3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(90,150,180,0.7)'; ctx.beginPath(); for (let i = 0; i < 5; i++) { ctx.moveTo(-S*0.3 + i*S*0.15, -S*0.4); ctx.lineTo(-S*0.25 + i*S*0.12, -S*1.0 - (i % 2)*S*0.15); } ctx.stroke(); ctx.restore();
+    const h = warden(ctx, S, time, v, { dark: '#0a1a24', robe: '#1e4a60', trim: '#bff0ff', skin: '#6a8a9a', horn: '#d8f4ff', eye: '#9ff0ff' });
+    ctx.fillStyle = '#e8f8ff'; for (let i = -3; i <= 3; i++) { const x = i*S*0.035; ctx.beginPath(); ctx.moveTo(x - S*0.015, -S*1.1); ctx.lineTo(x, -S*1.1 - S*(0.07 + (i % 2 ? 0 : 0.05))); ctx.lineTo(x + S*0.015, -S*1.1); ctx.fill(); } // icicle crown
+    ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.moveTo(h.lx - S*0.05, h.ly); ctx.lineTo(h.lx - S*0.02, h.ly + S*0.22); ctx.lineTo(h.lx + S*0.03, h.ly); ctx.fill(); // ice claw
+    ctx.fillStyle = 'rgba(240,250,255,0.85)'; for (let i = 0; i < 14; i++) { const t = (time*0.25 + i/14) % 1, x = Math.sin(i*7.3 + time*0.5)*S*0.6; ctx.beginPath(); ctx.arc(x, -S*1.5 + t*S*1.5, S*0.008 + (i % 3)*S*0.004, 0, TAU); ctx.fill(); } // snowfall
+    if (v.atk > 0) { ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(-S*0.4, -S*0.2, S*0.4, S*0.2, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+  };
+  // 147 · Blade Mountain Hell — a body pierced by a forest of upturned blades; a ring of blades ready to become a shield
+  X.j_bladehill = (ctx, S, time, v) => {
+    ctx.save(); ctx.fillStyle = '#5a5040'; ctx.beginPath(); ctx.moveTo(-S*0.6, 0); ctx.lineTo(-S*0.2, -S*0.5); ctx.lineTo(0, -S*0.35); ctx.lineTo(S*0.25, -S*0.55); ctx.lineTo(S*0.6, 0); ctx.closePath(); ctx.fill(); // the mountain
+    for (let i = 0; i < 11; i++) { const x = -S*0.55 + i*S*0.11, y = -S*(0.05 + 0.4*Math.sin(Math.PI*i/10)), L = S*(0.16 + (i % 3)*0.04);
+      ctx.fillStyle = '#d8dce0'; ctx.strokeStyle = '#6a6a70'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - S*0.012, y); ctx.lineTo(x, y - L); ctx.lineTo(x + S*0.012, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(160,0,0,0.75)'; ctx.fillRect(x - S*0.004, y - L*0.5, S*0.008, L*0.25); } ctx.restore(); // bloodied blades
+    const h = warden(ctx, S, time, v, { dark: '#201a0c', robe: '#4a3c18', trim: '#ffe6a0', skin: '#7a6a4a', horn: '#d8d0b0', eye: '#fff0a0' });
+    ctx.fillStyle = '#e4e8ec'; for (let i = 0; i < 5; i++) { const a = -0.9 + i*0.45, x = Math.cos(a)*S*0.18, y = -S*0.6 + Math.sin(a)*S*0.18; ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI/2); ctx.beginPath(); ctx.moveTo(-S*0.01, 0); ctx.lineTo(0, -S*0.14); ctx.lineTo(S*0.01, 0); ctx.fill(); ctx.restore(); } // blades through the chest
+    ctx.save(); ctx.globalAlpha = 0.5 + 0.3*Math.sin(time*3); ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 1.2; // halo of hovering blades
+    for (let i = 0; i < 12; i++) { const a = time*0.6 + i*TAU/12, x = Math.cos(a)*S*0.5, y = -S*0.7 + Math.sin(a)*S*0.18; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a + 1.57)*S*0.08, y + Math.sin(a + 1.57)*S*0.08); ctx.stroke(); } ctx.restore();
+    ctx.strokeStyle = '#c8ccd0'; ctx.lineWidth = S*0.02; ctx.beginPath(); ctx.moveTo(h.lx, h.ly); ctx.lineTo(h.lx - S*0.32, h.ly - S*0.32); ctx.stroke(); // great blade
+    ctx.fillStyle = '#eef0f2'; ctx.beginPath(); ctx.moveTo(h.lx - S*0.05, h.ly - S*0.03); ctx.lineTo(h.lx - S*0.42, h.ly - S*0.44); ctx.lineTo(h.lx - S*0.02, h.ly - S*0.08); ctx.fill();
+  };
+  // 148 · Blood Pool Hell — half sunk in a pool of blood that keeps flowing up its body; drowned hands reach out of the pool
+  X.j_bloodpool = (ctx, S, time, v) => {
+    const h = warden(ctx, S, time, v, { dark: '#1a0206', robe: '#4a0810', trim: '#ff3048', skin: '#6a1a22', horn: '#2a0408', eye: '#ff2030' });
+    ctx.save(); const g = ctx.createRadialGradient(0, -S*0.02, 0, 0, -S*0.02, S*0.7); g.addColorStop(0, '#9a0010'); g.addColorStop(1, '#300004'); ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, -S*0.04, S*0.7, S*0.16 + Math.sin(time*2)*S*0.01, 0, 0, TAU); ctx.fill(); // the pool
+    ctx.fillStyle = 'rgba(160,0,16,0.85)'; for (let i = 0; i < 6; i++) { const t = (time*0.35 + i/6) % 1, x = -S*0.22 + i*S*0.09; ctx.beginPath(); ctx.ellipse(x, -S*0.1 - t*S*0.6, S*0.012, S*0.03, 0, 0, TAU); ctx.fill(); } // blood rising
+    ctx.strokeStyle = '#5a1018'; ctx.lineWidth = S*0.025; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) { const x = -S*0.55 + i*S*0.33 + (i > 1 ? S*0.1 : 0), up = (Math.sin(time*1.7 + i*2) + 1)*0.5; ctx.beginPath(); ctx.moveTo(x, -S*0.04); ctx.lineTo(x + Math.sin(i)*S*0.04, -S*0.1 - up*S*0.18); ctx.stroke(); // drowned arms
+      for (let k = -1; k <= 1; k++) { ctx.lineWidth = S*0.008; ctx.beginPath(); ctx.moveTo(x + Math.sin(i)*S*0.04, -S*0.1 - up*S*0.18); ctx.lineTo(x + Math.sin(i)*S*0.04 + k*S*0.02, -S*0.14 - up*S*0.18); ctx.stroke(); } ctx.lineWidth = S*0.025; }
+    ctx.fillStyle = '#c00018'; ctx.beginPath(); ctx.moveTo(-S*0.05, -S*0.93); ctx.quadraticCurveTo(-S*0.06, -S*0.8, -S*0.04, -S*0.72); ctx.lineTo(-S*0.03, -S*0.93); ctx.fill(); // blood from the mouth
+    ctx.restore();
+  };
+  // 149 · Oil Cauldron Hell — a cauldron-bellied warden; the boiling oil glows in the colour of its current element
+  X.j_cauldron = (ctx, S, time, v) => {
+    const el = (v.fx && v.fx.el) || 'fire', col = (typeof EL_COL !== 'undefined' && EL_COL[el]) || '#ff7020';
+    const h = warden(ctx, S, time, v, { dark: '#140a04', robe: '#2a1a0a', trim: '#b08040', skin: '#5a3a20', horn: '#1a0e04', eye: col });
+    ctx.save(); ctx.fillStyle = '#1a1410'; ctx.strokeStyle = '#6a5040'; ctx.lineWidth = 2; // the cauldron
+    ctx.beginPath(); ctx.moveTo(-S*0.36, -S*0.62); ctx.quadraticCurveTo(-S*0.42, -S*0.12, 0, -S*0.08); ctx.quadraticCurveTo(S*0.42, -S*0.12, S*0.36, -S*0.62); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.ellipse(0, -S*0.62, S*0.36, S*0.07, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 7; i++) { const t = (time*0.9 + i/7) % 1, x = -S*0.28 + i*S*0.09; ctx.fillStyle = col; ctx.globalAlpha = 0.6*(1 - t); ctx.beginPath(); ctx.arc(x, -S*0.64 - t*S*0.25, S*(0.012 + t*0.03), 0, TAU); ctx.fill(); } // boiling bubbles
+    ctx.restore(); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = S*0.02; ctx.beginPath(); ctx.moveTo(h.lx, h.ly); ctx.lineTo(h.lx - S*0.1, h.ly + S*0.3); ctx.stroke(); // ladle
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(h.lx - S*0.1, h.ly + S*0.32, S*0.04, 0, TAU); ctx.fill();
+  };
+  // 150 · Karma Mirror — the great mirror of sins behind your corrupted reflection (the reflection itself is drawn with R.character)
+  R.karmaMirror = (ctx, x, y, S, time, el) => {
+    const col = (el && typeof EL_COL !== 'undefined' && EL_COL[el]) || '#ff2030', r = S*0.5, cy = y - S*0.62;
+    ctx.save(); ctx.translate(x, cy);
+    ctx.fillStyle = '#100608'; ctx.beginPath(); ctx.arc(0, 0, r*1.12, 0, TAU); ctx.fill(); // frame
+    ctx.strokeStyle = '#5a3a20'; ctx.lineWidth = S*0.035; ctx.beginPath(); ctx.arc(0, 0, r*1.08, 0, TAU); ctx.stroke();
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(60,0,10,0.9)'); g.addColorStop(1, 'rgba(10,0,4,0.95)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.clip(); ctx.globalAlpha = 0.25; ctx.strokeStyle = col; ctx.lineWidth = 2; // swirl of past sins
+    for (let i = 0; i < 5; i++) { ctx.beginPath(); for (let a = 0; a < TAU*1.5; a += 0.2) { const rr = r*(0.1 + a/(TAU*1.5)*0.9); ctx.lineTo(Math.cos(a + time*0.4 + i*1.25)*rr, Math.sin(a + time*0.4 + i*1.25)*rr); } ctx.stroke(); } ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.2; ctx.beginPath(); // cracks
+    for (const [a, L] of [[0.4, 0.9], [2.2, 0.7], [3.9, 0.85], [5.2, 0.6]]) { ctx.moveTo(0, 0); let px = 0, py = 0; for (let k = 1; k <= 4; k++) { px = Math.cos(a + Math.sin(k*3 + a)*0.25)*r*L*k/4; py = Math.sin(a + Math.sin(k*3 + a)*0.25)*r*L*k/4; ctx.lineTo(px, py); } } ctx.stroke();
+    ctx.font = `900 ${S*0.13}px serif`; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.globalAlpha = 0.7; ctx.fillText('孽', 0, -r*0.82 + S*0.05); ctx.fillText('鏡', 0, r*0.95);
+    ctx.restore();
+  };
+  // 150 · Cửu U Ma Hoàng — the Demon Emperor of the Nine Netherworlds: bone wings, horned golden crown, three burning eyes,
+  // a rune greatsword and the Karma Mirror as his halo. When the mirror shatters (fx.broken) its shards orbit him.
+  X.j_emperor = (ctx, S, time, v) => {
+    S *= 0.8; /* drawn tall: crown and wings stay on screen */
+    const br = v.fx && v.fx.broken, eye = br ? '#ff3050' : '#c060ff', b = Math.sin(time*1.6)*S*0.01, atk = v.atk > 0 ? 1 : 0;
+    ctx.save();
+    // ground: a seal of the eighteen hells
+    ctx.save(); ctx.translate(0, -S*0.01); ctx.scale(1, 0.22); ctx.rotate(time*0.15); ctx.strokeStyle = br ? 'rgba(255,40,70,0.55)' : 'rgba(170,80,255,0.5)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, S*0.78, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, S*0.62, 0, TAU); ctx.stroke();
+    for (let k = 0; k < 18; k++) { const a = k*TAU/18; ctx.beginPath(); ctx.moveTo(Math.cos(a)*S*0.62, Math.sin(a)*S*0.62); ctx.lineTo(Math.cos(a + 0.6)*S*0.78, Math.sin(a + 0.6)*S*0.78); ctx.stroke(); } ctx.restore();
+    // the Karma Mirror halo / its shards
+    if (!br) R.karmaMirror(ctx, 0, -S*0.42, S*0.95, time, 'dark');
+    else { for (let k = 0; k < 9; k++) { const a = time*0.9 + k*TAU/9, rr = S*(0.55 + 0.06*Math.sin(time*2 + k)), x = Math.cos(a)*rr, y = -S*1.0 + Math.sin(a)*rr*0.45;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a*1.7); ctx.fillStyle = 'rgba(40,0,12,0.9)'; ctx.strokeStyle = '#ff6080'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -S*0.07); ctx.lineTo(S*0.04, S*0.03); ctx.lineTo(-S*0.03, S*0.05); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
+    // bone wings (three pairs)
+    for (const sd of [-1, 1]) for (let w = 0; w < 3; w++) {
+      const fl = Math.sin(time*1.3 + w*0.7)*0.08, ang = -0.35 - w*0.32 + fl, L = S*(0.95 - w*0.12), rx = sd*S*0.12, ry = -S*1.05;
+      const ex = rx + sd*Math.cos(ang)*L, ey = ry + Math.sin(ang)*L;
+      const g = ctx.createLinearGradient(rx, ry, ex, ey); g.addColorStop(0, br ? 'rgba(120,0,24,0.85)' : 'rgba(60,10,90,0.85)'); g.addColorStop(1, 'rgba(10,0,10,0.1)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(ex, ey); ctx.quadraticCurveTo(ex - sd*S*0.1, ey + S*0.35, rx + sd*S*0.1, ry + S*0.35 - w*S*0.05); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#d8ccb8'; ctx.lineWidth = S*0.012; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.fillStyle = '#e8dcc8'; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + sd*S*0.05, ey - S*0.06); ctx.lineTo(ex + sd*S*0.015, ey + S*0.02); ctx.fill(); }
+    // tattered cape
+    ctx.fillStyle = br ? '#3a0410' : '#1c0830'; ctx.beginPath(); ctx.moveTo(-S*0.2, -S*1.05);
+    for (let k = 0; k <= 8; k++) { const x = -S*0.36 + k*S*0.09, y = -S*0.02 - (k % 2)*S*0.08 + Math.sin(time*2.2 + k)*S*0.02; ctx.lineTo(x, y); }
+    ctx.lineTo(S*0.2, -S*1.05); ctx.closePath(); ctx.fill();
+    ctx.translate(0, b);
+    // legs + greaves
+    ctx.fillStyle = '#120a18'; ctx.fillRect(-S*0.13, -S*0.45, S*0.1, S*0.45); ctx.fillRect(S*0.03, -S*0.45, S*0.1, S*0.45);
+    ctx.fillStyle = '#b08a30'; ctx.fillRect(-S*0.14, -S*0.12, S*0.12, S*0.03); ctx.fillRect(S*0.02, -S*0.12, S*0.12, S*0.03);
+    // armored torso
+    const tg = ctx.createLinearGradient(0, -S*1.1, 0, -S*0.4); tg.addColorStop(0, '#2c1840'); tg.addColorStop(1, '#0c0612'); ctx.fillStyle = tg;
+    ctx.beginPath(); ctx.moveTo(-S*0.22, -S*1.08); ctx.lineTo(S*0.22, -S*1.08); ctx.lineTo(S*0.16, -S*0.42); ctx.lineTo(-S*0.16, -S*0.42); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#d4a840'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -S*1.04); ctx.lineTo(0, -S*0.46); ctx.moveTo(-S*0.17, -S*0.62); ctx.lineTo(S*0.17, -S*0.62); ctx.stroke();
+    ctx.save(); ctx.shadowColor = eye; ctx.shadowBlur = 14; ctx.fillStyle = eye; ctx.beginPath(); ctx.moveTo(0, -S*0.92); ctx.lineTo(S*0.05, -S*0.84); ctx.lineTo(0, -S*0.76); ctx.lineTo(-S*0.05, -S*0.84); ctx.closePath(); ctx.fill(); ctx.restore(); // heart gem
+    // spiked pauldrons with skulls
+    for (const sd of [-1, 1]) { ctx.fillStyle = '#20122c'; ctx.beginPath(); ctx.ellipse(sd*S*0.25, -S*1.04, S*0.11, S*0.07, sd*0.3, 0, TAU); ctx.fill(); ctx.strokeStyle = '#d4a840'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#d4a840'; for (let k = 0; k < 3; k++) { const x = sd*S*(0.19 + k*0.05); ctx.beginPath(); ctx.moveTo(x - S*0.015, -S*1.09); ctx.lineTo(x + sd*S*0.02, -S*1.2 + k*S*0.02); ctx.lineTo(x + S*0.015, -S*1.09); ctx.fill(); }
+      ctx.fillStyle = '#e0d6c4'; ctx.beginPath(); ctx.arc(sd*S*0.25, -S*1.01, S*0.03, 0, TAU); ctx.fill(); ctx.fillStyle = '#000'; ctx.fillRect(sd*S*0.25 - S*0.017, -S*1.015, S*0.012, S*0.01); ctx.fillRect(sd*S*0.25 + S*0.005, -S*1.015, S*0.012, S*0.01); }
+    // left arm raised: netherflame
+    ctx.strokeStyle = '#1a0e24'; ctx.lineWidth = S*0.06; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(S*0.26, -S*1.0); ctx.lineTo(S*0.42, -S*0.82); ctx.lineTo(S*0.5, -S*1.05 - atk*S*0.05); ctx.stroke();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let k = 0; k < 6; k++) { const t = (time*1.4 + k/6) % 1; ctx.fillStyle = br ? `rgba(255,60,80,${0.5*(1 - t)})` : `rgba(180,90,255,${0.5*(1 - t)})`; ctx.beginPath(); ctx.arc(S*0.5 + Math.sin(k*2 + time*3)*S*0.03, -S*1.12 - t*S*0.25, S*(0.07 - t*0.05), 0, TAU); ctx.fill(); } ctx.restore();
+    // right arm: rune greatsword
+    ctx.strokeStyle = '#1a0e24'; ctx.lineWidth = S*0.06; ctx.beginPath(); ctx.moveTo(-S*0.26, -S*1.0); ctx.lineTo(-S*0.4, -S*0.7); ctx.lineTo(-S*0.36, -S*0.5); ctx.stroke();
+    ctx.save(); ctx.translate(-S*0.36, -S*0.5); ctx.rotate(-0.25 - atk*0.6);
+    ctx.fillStyle = '#d4a840'; ctx.fillRect(-S*0.1, -S*0.015, S*0.2, S*0.03); ctx.fillStyle = '#2a1a10'; ctx.fillRect(-S*0.015, 0, S*0.03, S*0.12);
+    const sg = ctx.createLinearGradient(0, 0, 0, -S*1.0); sg.addColorStop(0, '#2a2030'); sg.addColorStop(1, '#0a0610'); ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.moveTo(-S*0.045, -S*0.02); ctx.lineTo(-S*0.035, -S*0.9); ctx.lineTo(0, -S*1.0); ctx.lineTo(S*0.035, -S*0.9); ctx.lineTo(S*0.045, -S*0.02); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.shadowColor = eye; ctx.shadowBlur = 10; ctx.fillStyle = eye; ctx.font = `900 ${S*0.045}px serif`; ctx.textAlign = 'center';
+    ['獄', '業', '罰', '冥'].forEach((ch, k) => { ctx.globalAlpha = 0.6 + 0.4*Math.sin(time*3 + k); ctx.fillText(ch, 0, -S*(0.18 + k*0.18)); }); ctx.restore(); ctx.restore();
+    // head: long white hair, mask, three eyes, horned crown
+    ctx.fillStyle = '#e8e4f0'; ctx.beginPath(); ctx.moveTo(-S*0.1, -S*1.24); for (let k = 0; k <= 6; k++) ctx.lineTo(-S*0.14 + k*S*0.047, -S*0.92 + Math.sin(time*2 + k)*S*0.02 + (k % 2)*S*0.04); ctx.lineTo(S*0.1, -S*1.24); ctx.fill();
+    ctx.fillStyle = '#3a2a48'; ctx.beginPath(); ctx.ellipse(0, -S*1.2, S*0.095, S*0.11, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#c8b8d8'; ctx.beginPath(); ctx.moveTo(-S*0.08, -S*1.24); ctx.lineTo(S*0.08, -S*1.24); ctx.lineTo(S*0.05, -S*1.12); ctx.lineTo(0, -S*1.09); ctx.lineTo(-S*0.05, -S*1.12); ctx.closePath(); ctx.fill(); // bone mask
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-S*0.06, -S*1.215); ctx.lineTo(-S*0.015, -S*1.2); ctx.moveTo(S*0.06, -S*1.215); ctx.lineTo(S*0.015, -S*1.2); ctx.stroke();
+    glowEye(ctx, -S*0.035, -S*1.195, S*0.013 + atk*S*0.004, eye); glowEye(ctx, S*0.035, -S*1.195, S*0.013 + atk*S*0.004, eye);
+    ctx.save(); ctx.shadowColor = eye; ctx.shadowBlur = 12; ctx.fillStyle = eye; ctx.beginPath(); ctx.ellipse(0, -S*1.255, S*0.008, S*0.022, 0, 0, TAU); ctx.fill(); ctx.restore(); // third eye
+    ctx.fillStyle = '#f0e8d8'; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(k*S*0.014 - S*0.006, -S*1.12); ctx.lineTo(k*S*0.014, -S*1.095); ctx.lineTo(k*S*0.014 + S*0.006, -S*1.12); ctx.fill(); } // fangs
+    ctx.fillStyle = '#d4a840'; ctx.strokeStyle = '#7a5810'; ctx.lineWidth = 1; // crown
+    ctx.beginPath(); ctx.moveTo(-S*0.1, -S*1.27); ctx.lineTo(S*0.1, -S*1.27); ctx.lineTo(S*0.09, -S*1.31); ctx.lineTo(-S*0.09, -S*1.31); ctx.closePath(); ctx.fill(); ctx.stroke();
+    [[-0.09, 0.22, -0.5], [-0.045, 0.14, -0.2], [0, 0.2, 0], [0.045, 0.14, 0.2], [0.09, 0.22, 0.5]].forEach(([x, h, a]) => { ctx.save(); ctx.translate(x*S, -S*1.3); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-S*0.015, 0); ctx.quadraticCurveTo(-S*0.01, -h*S*0.6, 0, -h*S); ctx.quadraticCurveTo(S*0.01, -h*S*0.6, S*0.015, 0); ctx.fill(); ctx.stroke(); ctx.restore(); });
+    ctx.save(); ctx.shadowColor = eye; ctx.shadowBlur = 10; ctx.fillStyle = eye; ctx.beginPath(); ctx.arc(0, -S*1.29, S*0.012, 0, TAU); ctx.fill(); ctx.restore();
+    // drifting chains of the damned
+    ctx.strokeStyle = 'rgba(150,140,160,0.55)'; ctx.lineWidth = 2; for (const sd of [-1, 1]) { ctx.beginPath(); for (let k = 0; k < 12; k++) { const x = sd*S*(0.2 + k*0.045), y = -S*0.55 + Math.sin(time*1.5 + k*0.5)*S*0.04 + k*S*0.03; ctx.moveTo(x, y); ctx.arc(x, y, S*0.012, 0, TAU); } ctx.stroke(); }
+    // embers
+    ctx.globalCompositeOperation = 'lighter'; for (let k = 0; k < 16; k++) { const t = (time*0.4 + k/16) % 1, x = Math.sin(k*5.1 + time*0.6)*S*0.7; ctx.fillStyle = br ? `rgba(255,70,90,${0.7*(1 - t)})` : `rgba(190,110,255,${0.7*(1 - t)})`; ctx.beginPath(); ctx.arc(x, -t*S*1.6, S*0.008, 0, TAU); ctx.fill(); }
+    ctx.restore();
   };
 })();
