@@ -93,7 +93,8 @@
 
   // ---------------- Helpers ----------------
   const mmss = ms => { const t = Math.max(0, Math.ceil(ms/1000)); return Math.floor(t/60) + ':' + String(t%60).padStart(2, '0'); };
-  const fmt = n => n >= 1e9 ? (n/1e9).toFixed(2) + 'B' : n >= 1e6 ? (n/1e6).toFixed(2) + 'M' : n >= 1e4 ? (n/1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString();
+  const numSt = () => S.numS === undefined ? 2 : S.numS; /* v2.11.6 damage-number style: 2 Stacked (default) · 0 Classic · 1 Scattered */
+  const fmt = n => n >= 1e12 && S && S.numT ? (n/1e12).toFixed(2) + 'T' : n >= 1e9 ? (n/1e9).toFixed(2) + 'B' : n >= 1e6 ? (n/1e6).toFixed(2) + 'M' : n >= 1e4 ? (n/1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString();
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   function toast(msg, ms=2600){ const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = msg; $('toasts').appendChild(d); setTimeout(()=>d.classList.add('out'), ms); setTimeout(()=>d.remove(), ms + 600); }
   function titleCss(t){ const A = R.auraStyle(t); return A.rainbow ? 'rainbow' : ''; }
@@ -320,6 +321,7 @@
       <label>🔥 ${T('auraVol')}<input type="range" id="vA" min="0" max="1" step="0.05" value="${S.vol.a}"></label></div>
       <p class="muted small">${Object.keys(AudioM.files).length ? T('audioFiles').replace('{n}', Object.keys(AudioM.files).length) : T('audioNone')}</p>
       <div class="row"><button class="btn" id="sFxLow">🌫 ${T('auraLow')}: ${S.fxLow ? T('auraLowOn') : T('auraLowOff')}</button></div>
+      <div class="row"><button class="btn" id="sNumS">🔢 ${T('numStyle')}: ${T('numS' + numSt())}</button><button class="btn" id="sNumT">🔣 ${T('numUnit')}: ${T(S.numT ? 'numU1' : 'numU0')}</button></div>
       <div class="row"><button class="btn" id="sCatch">✨ ${T('catchupFx')}: ${S.catchupFx ? T('on') : T('off')}</button></div>
       <div class="row"><button class="btn" id="sExp">💾 ${T('exportSave')}</button><button class="btn" id="sImp">📥 ${T('importSave')}</button></div>
       <textarea id="sBox" rows="3" style="width:100%;display:none"></textarea>
@@ -327,6 +329,8 @@
       <div class="row"><button class="btn red" id="sLeave">${T('leave')}</button><button class="btn" data-close>${T('close')}</button></div>`);
     $('sLang').onclick = () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; save(); refreshHUD(true); lobbyTexts(); $('btnSettings').onclick(); };
     $('sFxLow').onclick = () => { S.fxLow = !S.fxLow; R.lowFx = S.fxLow; save(); $('btnSettings').onclick(); };
+    $('sNumS').onclick = () => { S.numS = (numSt() + 1) % 3; save(); $('btnSettings').onclick(); }; /* v2.11.3 */
+    $('sNumT').onclick = () => { S.numT = !S.numT; save(); refreshHUD(true); $('btnSettings').onclick(); };
     $('sCatch').onclick = () => { S.catchupFx = !S.catchupFx; save(); $('btnSettings').onclick(); };
     $('sMute').onclick = () => { S.muted = !S.muted; AudioM.setMuted(S.muted); save(); $('btnSettings').onclick(); };
     [['vM', 'm'], ['vS', 's'], ['vA', 'a']].forEach(([id, k]) => { $(id).oninput = e => { S.vol[k] = +e.target.value; AudioM.setVol(S.vol); }; $(id).onchange = () => { save(); if (k === 's') sfx.lvl(); }; });
@@ -633,7 +637,7 @@
     if (main) { if (p.pas === 'molten' && f.L.hp < f.L.st.hp*0.5) d *= 1.6; if (p.pas === 'first' && f.round <= 3) d *= 2.2; if (p.pas === 'execute' && f.Rt.hp < f.Rt.st.hp*0.15) d *= 3; }
     if (f.q) d *= 1 - f.q.adapt;
     if (jm(f, 'oil') && p.el === f.Rt.el) { d *= JAIL.oil; f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d); f.nums.push({ side: 'R', v: d, heal: 1, el: p.el, life: 1.1, ox: (Math.random() - 0.5)*80 + (main ? 0 : 50) }); f.beams.push({ from: 'L', life: 0.3, crit: c, el: p.el }); return 0; } /* v2.11 Oil Cauldron */
-    hitR(f, d); f.Rt.hurt = 0.25; f.nums.push({ side: 'R', v: d, crit: c, el: p.el, life: 1.1, ox: (Math.random() - 0.5)*80 + (main ? 0 : 50) });
+    hitR(f, d); f.Rt.hurt = 0.25; f.nums.push({ side: 'R', v: d, crit: c, el: p.el, eff: f.Rt.el ? elMult(p.el, f.Rt.el) : 1, life: 1.1, ox: (Math.random() - 0.5)*80 + (main ? 0 : 50) });
     if (main && (p.pas === 'burn' || p.pas === 'chain')) { const b = d*(p.pas === 'chain' ? 0.5 : 0.3); hitR(f, b); f.nums.push({ side: 'R', v: b, el: p.el, life: 0.9, ox: 40 + Math.random()*20 }); }
     if (main) { const pk = healKeep(f.Rt); // v2.10.11: pet healing respects the boss's Purify
       if (p.pas === 'leech') HEAL_HOOK(f, d*0.25*pk, 'leech'); if (p.pas === 'bless' && c) HEAL_HOOK(f, f.L.st.hp*0.08*pk, 'flat'); if (p.pas === 'heal') HEAL_HOOK(f, f.L.st.hp*0.04*pk, 'flat'); if (f.L.hp <= 0 && dead(f, f.L, f.Rt)) { f.L.hp = 0; return 2; } }
@@ -700,7 +704,7 @@
           d = pas(f, f.L, f.Rt, 'onTake', pas(f, f.Rt, f.L, 'onDeal', d, c), c);
           if (AF.includes('leech')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk);
           if (f.script !== undefined) { d *= f.script ? 0.8 : 1.3; if (f.script && f.L.hp - d <= 0) d = Math.max(0, f.L.hp - 1); } f.L.hp -= d; f.L.hurt = 0.25; f.Rt.atk = 1; anyCrit = anyCrit || c;
-          f.beams.push({ from: 'R', life: 0.35, crit: c }); f.nums.push({ side: 'L', v: d, crit: c, life: 1, ox: (Math.random() - 0.5)*80 });
+          f.beams.push({ from: 'R', life: 0.35, crit: c }); f.nums.push({ side: 'L', v: d, crit: c, eff: f.hell && f.Rt.el && f.pet ? elMult(f.Rt.el, f.pet.el) : 1, life: 1, ox: (Math.random() - 0.5)*80 });
           if (dead(f, f.L, f.Rt)) { over2 = 2; break; }
           if (f.Rt.hp <= 0 && dead(f, f.Rt, f.L)) { over2 = 1; break; } // reflect damage
         }
@@ -1198,11 +1202,22 @@
     // numbers
     f.nums = f.nums.filter(n => (n.life -= dt) > 0); ctx.textAlign = 'center';
     for (const n of f.nums) if (n.ln === undefined) { /* v2.11.2: give each new number its own lane so numbers popping together do not stack */
-      n.l0 = n.life; const used = new Set(f.nums.filter(o => o !== n && o.side === n.side && o.ln !== undefined && o.l0 - o.life < 0.7).map(o => o.ln)); let k = 0; while (used.has(k) && k < 7) k++; n.ln = k; }
+      n.l0 = n.life; if (numSt() === 1) { n.rx = (Math.random() - 0.5)*190; n.ry = (Math.random() - 0.5)*120; } /* v2.11.3 scattered */
+      if (numSt() === 2) { const st = f.nums.filter(o => o !== n && o.side === n.side && o.ln !== undefined && o.l0 - o.life < 0.9); n.ln = st.length ? Math.max(...st.map(o => o.ln)) + 1 : 0; continue; } /* v2.11.3 Maple: each hit of a burst stacks on top of the last */
+      const used = new Set(f.nums.filter(o => o !== n && o.side === n.side && o.ln !== undefined && o.l0 - o.life < 0.7).map(o => o.ln)); let k = 0; while (used.has(k) && k < 7) k++; n.ln = k; }
     const LANE = [0, -1, 1, -2, 2, -3, 3, -4];
     for (const n of f.nums) { const x = n.side === 'R' ? rx : lx, faint = n.imm || n.miss; /* v2.11.2: the many IMMUNE / miss tags are small and faint */ const nz = W < 600 ? 0.72 : 1; /* phones: smaller numbers */ ctx.font = `bold ${(faint ? 14 : n.crit ? 30 : 20)*Math.max(0.8, sc)*nz}px ${FONT}`; ctx.fillStyle = n.heal ? '#60ff90' : n.el ? EL_COL[n.el] : n.crit ? '#ffcc33' : (n.side === 'L' ? '#ff5050' : '#fff');
-      ctx.globalAlpha = Math.min(1, n.life*2)*(faint ? 0.55 : 1); const tx = n.elc ? EL_ICO[n.elc] + ' ' + T('elRot') : n.stun ? T('stunned') : n.miss ? T('qMiss') : n.rev ? '🔥 ' + Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt)) + '%' : n.imm ? T('immune') : (n.heal ? '+' : '') + (n.el ? EL_ICO[n.el] : '') + (n.crit ? '✴' : '') + fmt(n.v); const hw = ctx.measureText(tx).width/2 + 6;
-      ctx.fillText(tx, Math.max(hw, Math.min(W - hw, x + (n.ox||0)*0.3 + (n.ln ? (n.ln % 2 ? 1 : -1)*(40 + 8*n.ln)*sc*nz : 0))), floorY - 200*sc - (1 - n.life)*35 + LANE[n.ln]*36*sc*nz); } ctx.globalAlpha = 1;
+      ctx.globalAlpha = Math.min(1, n.life*2)*(faint ? 0.55 : 1); const tx = n.elc ? EL_ICO[n.elc] + ' ' + T('elRot') : n.stun ? T('stunned') : n.miss ? T('qMiss') : n.rev ? '🔥 ' + Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt)) + '%' : n.imm ? T('immune') : (n.heal ? '+' : '') + (n.el ? EL_ICO[n.el] : '') + (n.crit ? '✴' : '') + fmt(n.v) + (n.eff > 1 ? ' ▲' : n.eff < 1 ? ' ▼' : ''); const hw = ctx.measureText(tx).width/2 + 6;
+      const age = n.l0 - n.life, pop = 1 + 0.6*Math.max(0, 1 - age/0.12); let px, py;
+      if (numSt() === 1) { px = x + n.rx*sc*nz; py = floorY - 190*sc + n.ry*sc*nz - age*25; }
+      else if (numSt() === 2) { const base = floorY - 150*sc, step = 32*sc*nz, mx = Math.max(3, Math.floor((base - 90)/step)); px = x; py = base - (n.ln % mx)*step - age*10; }
+      else { px = x + (n.ox||0)*0.3 + (n.ln ? (n.ln % 2 ? 1 : -1)*(40 + 8*n.ln)*sc*nz : 0); py = floorY - 200*sc - (1 - n.life)*35 + (LANE[n.ln] || 0)*36*sc*nz; }
+      px = Math.max(hw, Math.min(W - hw, px)); py = Math.max(80, py);
+      if (numSt() === 2 && R.dmgSkin && !(n.elc || n.stun || n.rev)) { /* v2.11.4 damage skins: coloured ramp + drawn icon per kind of hit */
+        const kd = R.dmgKind(n, n.side), sz = (faint ? 15 : n.crit ? 26 : 22)*Math.max(0.8, sc)*nz, t2 = faint ? (n.imm ? T('immune') : T('qMiss')) : (n.heal ? '+' : '') + fmt(n.v);
+        ctx.save(); ctx.translate(px, py); ctx.scale(pop, pop); R.dmgSkin(ctx, t2, kd, sz*(n.eff > 1 ? 1.12 : n.eff < 1 ? 0.9 : 1), n.crit && !faint, n.eff); ctx.restore(); }
+      else if (numSt()) { ctx.save(); ctx.translate(px, py); ctx.scale(pop, pop); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineJoin = 'round'; ctx.strokeText(tx, 0, 0); ctx.fillText(tx, 0, 0); ctx.restore(); }
+      else ctx.fillText(tx, px, py); } ctx.globalAlpha = 1;
     // vignette + flicker for boss
     if (boss) { const vg = ctx.createRadialGradient(W*0.5, H*0.55, Math.min(W, H)*0.2, W*0.5, H*0.55, Math.max(W, H)*0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.92)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
       if (Math.random() < 0.02) { ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, H); }

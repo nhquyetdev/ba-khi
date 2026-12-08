@@ -1,6 +1,6 @@
 // GodK Bá Khí v1.0 — data: titles, tiers, bosses, i18n, formulas
 'use strict';
-const GAME_VERSION = '2.11.2';
+const GAME_VERSION = '2.11.7';
 const ASCEND_FROM = 30, ASCEND_K = 0.013, R1_END = 25, R1_HP = 0.96; // v1.11.2: gate 26+ = exactly v2.2 difficulty; only realm 1 (1–25) eased // v1.11: gates 1–200 = original difficulty; Boss Ascension + Transformation only from gate 201
 const FONT = "'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif";
 const SAVE_KEY = 'godk_ba_khi_save_v1';
@@ -413,6 +413,9 @@ const I18N = {
     music:'Nhạc nền', sfxVol:'Hiệu ứng', auraVol:'Âm hào quang', audioFiles:'Đã nhận file âm thanh riêng: {n}', audioNone:'Đang dùng nhạc chill có sẵn (bỏ file vào thư mục /audio để thay)',
   }
 };
+// v2.11.3 settings: damage-number style + "T" unit (defaults keep the old look)
+Object.assign(I18N.en, { numStyle: 'Damage numbers', numS0: 'Classic', numS1: 'Scattered', numS2: 'Stacked', numUnit: 'Big numbers', numU0: 'up to B', numU1: 'up to T' });
+Object.assign(I18N.vi, { numStyle: 'Số sát thương', numS0: 'Cổ điển', numS1: 'Rải ngẫu nhiên', numS2: 'Chồng cột', numUnit: 'Số lớn', numU0: 'tới B', numU1: 'tới T' });
 
 
 // ===================== v1.3 cosmetics =====================

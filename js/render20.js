@@ -246,4 +246,56 @@
     ctx.globalCompositeOperation = 'lighter'; for (let k = 0; k < 16; k++) { const t = (time*0.4 + k/16) % 1, x = Math.sin(k*5.1 + time*0.6)*S*0.7; ctx.fillStyle = br ? `rgba(255,70,90,${0.7*(1 - t)})` : `rgba(190,110,255,${0.7*(1 - t)})`; ctx.beginPath(); ctx.arc(x, -t*S*1.6, S*0.008, 0, TAU); ctx.fill(); }
     ctx.restore();
   };
+
+  // ==================== v2.11.4 damage skins (stacked "Maple" style) ====================
+  // Each kind of hit gets its own colour ramp and a drawn badge icon (cached on small canvases).
+  const DPAL = {
+    hit: ['#ffffff', '#dfe6f5', '#7a88a8'], crit: ['#fff6c0', '#ffb020', '#d02000'], hurt: ['#ffd6d6', '#ff4a4a', '#7a0008'],
+    heal: ['#eaffea', '#66ff96', '#00803a'], imm: ['#f0f0f0', '#b8bcc8', '#5a5e6a'],
+    fire: ['#fff3a0', '#ff8a00', '#c01800'], water: ['#e6fcff', '#3cc8ff', '#0048b8'], thunder: ['#ffffe0', '#ffe030', '#b07800'],
+    light: ['#ffffff', '#ffe9a8', '#d09a18'], dark: ['#f2d6ff', '#a848ff', '#36006a'] };
+  const icoCache = {};
+  const glyph = (c, k, r) => { // drawn around (0,0), radius r
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    if (k === 'fire') { c.beginPath(); c.moveTo(0, r*0.9); c.bezierCurveTo(-r*0.9, r*0.6, -r*0.6, -r*0.2, -r*0.05, -r*0.95); c.bezierCurveTo(0, -r*0.4, r*0.35, -r*0.35, r*0.3, -r*0.6); c.bezierCurveTo(r*0.9, -r*0.1, r*0.8, r*0.6, 0, r*0.9); c.fill();
+      c.fillStyle = '#fff6b0'; c.beginPath(); c.moveTo(0, r*0.75); c.bezierCurveTo(-r*0.4, r*0.55, -r*0.3, r*0.05, 0, -r*0.25); c.bezierCurveTo(r*0.3, r*0.1, r*0.4, r*0.55, 0, r*0.75); c.fill(); }
+    else if (k === 'water') { c.beginPath(); c.moveTo(0, -r*0.95); c.bezierCurveTo(r*0.2, -r*0.5, r*0.75, 0, r*0.7, r*0.35); c.arc(0, r*0.35, r*0.7, 0, Math.PI); c.bezierCurveTo(-r*0.75, 0, -r*0.2, -r*0.5, 0, -r*0.95); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.ellipse(-r*0.28, r*0.3, r*0.12, r*0.25, 0.3, 0, Math.PI*2); c.fill(); }
+    else if (k === 'thunder') { c.beginPath(); c.moveTo(r*0.25, -r*0.95); c.lineTo(-r*0.55, r*0.12); c.lineTo(-r*0.02, r*0.12); c.lineTo(-r*0.25, r*0.95); c.lineTo(r*0.6, -r*0.18); c.lineTo(r*0.05, -r*0.18); c.closePath(); c.fill(); }
+    else if (k === 'light') { c.beginPath(); c.arc(0, 0, r*0.42, 0, Math.PI*2); c.fill(); c.lineWidth = r*0.16; for (let i = 0; i < 8; i++) { const a = i*Math.PI/4; c.beginPath(); c.moveTo(Math.cos(a)*r*0.6, Math.sin(a)*r*0.6); c.lineTo(Math.cos(a)*r*0.92, Math.sin(a)*r*0.92); c.stroke(); } }
+    else if (k === 'dark') { c.beginPath(); c.arc(0, 0, r*0.85, 0, Math.PI*2); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(r*0.38, -r*0.25, r*0.7, 0, Math.PI*2); c.fill(); c.globalCompositeOperation = 'source-over'; }
+    else if (k === 'heal') { const w = r*0.34; c.fillRect(-w, -r*0.85, w*2, r*1.7); c.fillRect(-r*0.85, -w, r*1.7, w*2); }
+    else if (k === 'hurt') { c.beginPath(); c.moveTo(0, r*0.85); c.bezierCurveTo(-r*1.1, 0, -r*0.6, -r*0.95, 0, -r*0.4); c.bezierCurveTo(r*0.6, -r*0.95, r*1.1, 0, 0, r*0.85); c.fill();
+      c.strokeStyle = '#2a0004'; c.lineWidth = r*0.14; c.beginPath(); c.moveTo(0, -r*0.4); c.lineTo(-r*0.15, -r*0.05); c.lineTo(r*0.12, r*0.2); c.lineTo(-r*0.05, r*0.55); c.stroke(); }
+    else if (k === 'crit') { c.beginPath(); for (let i = 0; i < 16; i++) { const a = i*Math.PI/8 - Math.PI/2, rr = i % 2 ? r*0.42 : r*0.98; c.lineTo(Math.cos(a)*rr, Math.sin(a)*rr); } c.closePath(); c.fill(); }
+    else if (k === 'imm') { c.beginPath(); c.moveTo(0, -r*0.9); c.lineTo(r*0.75, -r*0.55); c.quadraticCurveTo(r*0.7, r*0.5, 0, r*0.95); c.quadraticCurveTo(-r*0.7, r*0.5, -r*0.75, -r*0.55); c.closePath(); c.fill(); }
+    else { c.lineWidth = r*0.22; c.beginPath(); c.moveTo(-r*0.7, r*0.7); c.lineTo(r*0.7, -r*0.7); c.stroke(); c.lineWidth = r*0.12; c.beginPath(); c.moveTo(-r*0.35, -r*0.1); c.lineTo(r*0.1, r*0.35); c.stroke(); } // hit: a slash
+  };
+  R.dmgIcon = k => { // 64×64 badge: dark disc, coloured ring, white-ish glyph tinted by the kind
+    if (icoCache[k]) return icoCache[k];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), P = DPAL[k] || DPAL.hit;
+    c.translate(32, 32); const g = c.createRadialGradient(-6, -8, 2, 0, 0, 30); g.addColorStop(0, P[2]); g.addColorStop(1, '#0a0a12');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, 29, 0, Math.PI*2); c.fill(); c.lineWidth = 4; c.strokeStyle = P[1]; c.stroke();
+    c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.beginPath(); c.arc(0, 0, 31, 0, Math.PI*2); c.stroke();
+    const gg = c.createLinearGradient(0, -18, 0, 18); gg.addColorStop(0, P[0]); gg.addColorStop(1, P[1]); c.fillStyle = gg; c.strokeStyle = gg;
+    c.shadowColor = P[1]; c.shadowBlur = 8; glyph(c, k, 18); return icoCache[k] = cv; };
+  const critImg = new Image(); critImg.src = 'img/crit.png'; /* v2.11.6 crit badge (the user's own artwork) */
+  R.dmgKind = (n, side) => n.heal ? 'heal' : n.imm || n.miss ? 'imm' : n.el ? n.el : side === 'L' ? 'hurt' : n.crit ? 'crit' : 'hit';
+  // draws one damage-skin number centred at (0,0) on an already translated/scaled ctx
+  R.dmgSkin = (ctx, txt, kind, size, crit, eff) => { /* eff: element multiplier (>1 counter ▲, <1 resisted ▼) */
+    const P = DPAL[kind] || DPAL.hit; ctx.font = `900 ${size}px ${typeof FONT !== 'undefined' ? FONT : 'sans-serif'}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(txt).width, ic = size*1.05, gap = size*0.12, showIco = kind !== 'hit' && kind !== 'imm' && kind !== 'crit', /* v2.11.7: a neutral crit shows only the burst icon */ showCrit = crit && critImg.complete && critImg.naturalWidth,
+      ci = size*1.25, wIco = (showCrit ? ci*0.82 : 0) + (showIco ? ic + gap : 0), x0 = -(tw + wIco)/2;
+    let cx = x0;
+    if (showCrit) { ctx.drawImage(critImg, cx - ci*0.12, -ci*0.55, ci, ci); cx += ci*0.82; } /* v2.11.6: crit = the burst icon; neutral / immune = no icon */
+    if (showIco) { ctx.drawImage(R.dmgIcon(kind), cx, -ic/2, ic, ic);
+      if (eff && eff !== 1) { const up = eff > 1, ax = cx + ic*0.86, ay = -ic*0.36, ar = ic*0.24; ctx.save(); ctx.fillStyle = up ? '#ff3a2a' : '#6a7080'; ctx.strokeStyle = '#0a0610'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); const d = up ? -1 : 1; ctx.moveTo(ax, ay + d*ar*0.6); ctx.lineTo(ax - ar*0.55, ay - d*ar*0.35); ctx.lineTo(ax + ar*0.55, ay - d*ar*0.35); ctx.closePath(); ctx.fill(); ctx.restore(); } /* counter / resisted badge */
+      cx += ic + gap; }
+    const tx = cx, g = ctx.createLinearGradient(0, -size*0.5, 0, size*0.5); g.addColorStop(0, P[0]); g.addColorStop(0.55, P[1]); g.addColorStop(1, P[2]);
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size*0.2); ctx.strokeStyle = 'rgba(10,6,16,0.92)'; ctx.strokeText(txt, tx, 0);
+    ctx.lineWidth = Math.max(1, size*0.06); ctx.strokeStyle = P[2]; ctx.strokeText(txt, tx, 0);
+    ctx.fillStyle = g; ctx.fillText(txt, tx, 0);
+    ctx.globalAlpha *= 0.5; ctx.fillStyle = '#fff'; ctx.save(); ctx.beginPath(); ctx.rect(tx, -size*0.5, tw, size*0.28); ctx.clip(); ctx.fillText(txt, tx, 0); ctx.restore(); // top gloss
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center'; };
 })();
