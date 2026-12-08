@@ -604,15 +604,16 @@
   function pas(f, me, foe, hook, d, crit){ if (!me.pas || !me.pas.length) return hook === 'onDeath' ? false : d; const c = { f, me, foe, crit };
     for (const id of me.pas) { const P = PASSIVES[id]; if (!P || !P[hook]) continue; if (hook === 'onDeath') { if (P.onDeath(c)) return true; } else if (hook === 'onTurn') P.onTurn(c); else d = P[hook](c, d); }
     return hook === 'onDeath' ? false : d; }
+  const revFx = (f, me) => { const side = me === f.L ? 'L' : 'R'; (f.revs = f.revs || []).push({ side, life: 1.6 }); f.nums.push({ side, v: me.hp, heal: 1, life: 1.5, ox: 0 }); }; /* v2.11.9: every revival shows a light pillar + 'Revived' + the HP it came back with */
   const dead = (f, me, foe) => { if (me.hp > 0) return false;
-    if (f.av && me === f.Rt && !f.av.rev) { f.av.rev = true; me.hp = me.st.hp*AVICI.revive; f.av.armor = f.av.armorMax*AVICI.armorRev; bigBanner('🕳', AVICI[S.lang], '#ff3020'); flash('#000', 1); sfx.transform(); return false; } // Phong Đô rises once
+    if (f.av && me === f.Rt && !f.av.rev) { f.av.rev = true; me.hp = me.st.hp*AVICI.revive; revFx(f, me); f.av.armor = f.av.armorMax*AVICI.armorRev; bigBanner('🕳', AVICI[S.lang], '#ff3020'); flash('#000', 1); sfx.transform(); return false; } // Phong Đô rises once
     if (f.duo && me === f.Rt && f.duo.i === 0) { f.duo.i = 1; me.hp = f.duo.hp2; me.el = f.B.duo[1]; me.fx = {}; f.Rt.name = f.B.names[1][S.lang]; bigBanner('⚫', f.B.names[1][S.lang], '#c0c0c0'); flash('#000', 0.7); sfx.transform(); return false; } // v2.10.14: the second Impermanence steps in
-    if (f.pet && me === f.L && f.pet.pas === 'rise' && !f.petRose) { f.petRose = 1; me.hp = me.st.hp*0.2; bigBanner('🔥', PETS[f.pet.id][S.lang], EL_COL.fire); flash('#ffb060', 0.6); return false; } // Tiểu Phượng
+    if (f.pet && me === f.L && f.pet.pas === 'rise' && !f.petRose) { f.petRose = 1; me.hp = me.st.hp*0.2; revFx(f, me); bigBanner('🔥', PETS[f.pet.id][S.lang], EL_COL.fire); flash('#ffb060', 0.6); return false; } // Tiểu Phượng
     if (f.q && me === f.Rt && !f.q.rev) { f.q.rev = true; me.hp = me.st.hp*QUEEN_CFG.revive; f.q.shield = f.q.shieldMax; // ⑤ the ending is already written
-      bigBanner(T('qQuote'), T('qRev'), '#ffe9a8'); flash('#fff', 1); sfx.transform(); f.nums.push({ side: 'R', v: 0, rev: 1, life: 1.4, ox: 0 }); return false; }
+      bigBanner(T('qQuote'), T('qRev'), '#ffe9a8'); flash('#fff', 1); sfx.transform(); revFx(f, me); return false; }
     if (!pas(f, me, foe, 'onDeath')) return true; // v2.3.1: visible feedback when someone revives
     const P = PASSIVES.rebirth; bigBanner('🔥 ' + P[S.lang] + '!', me.name || '', '#ffb040'); flash('#ff8030', 0.5); sfx.transform();
-    f.nums.push({ side: me === f.L ? 'L' : 'R', v: 0, rev: 1, life: 1.4, ox: 0 }); return false; };
+    revFx(f, me); return false; }; /* v2.11.9: shown as a heal (+HP) with the revival effect */
   function xActive(f){ const a = f.aff || []; if (!a.includes('phases')) return a; // v2.1 Nebula Sower: mechanic changes every 25% HP
     const q = Math.min(3, Math.floor((1 - Math.max(0, f.Rt.hp)/f.Rt.st.hp)*4)); if (q !== f.ph4) { f.ph4 = q; if (f.round > 1) { const X_ = XAFFIXES.find(x => x.id === XPHASES[q]); bigBanner('♻', X_.ico + ' ' + X_[S.lang], '#b080ff'); sfx.transform(); } } return a.concat([XPHASES[q]]); }
   function hitCalc(att, def, rng){ let d = F.dmg(att.atk, def.def) * (0.9 + rng()*0.2); const crit = rng() < att.crit; if (crit) d *= 2.5; return [d, crit]; }
@@ -1190,6 +1191,14 @@
     R.character(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0), floorY, sc*1.3, { t: f.L.t, moving: false, fx: f.L.fx, face: 1, seed: 1, sk: f.L.sk, as: f.L.as, horn: f.kind === 'pvp' ? 0 : hornLv(), tail: f.kind !== 'pvp' && tailOn() }, time);
     if (f.pet) R.petField(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, 80*sc, time, f.pet.lv); // v2.7 pet fights beside you
     if (f.L.hurt > 0) { ctx.fillStyle = 'rgba(255,0,0,0.12)'; ctx.fillRect(0, 0, W, H); }
+    if (f.revs && f.revs.length) { f.revs = f.revs.filter(r => (r.life -= dt) > 0); /* v2.11.9 revival effect */
+      for (const r of f.revs) { const x = r.side === 'L' ? lx : rx, k = r.life/1.6, t = 1 - k, hgt = (r.side === 'R' && boss ? H*0.6 : 280*sc);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createLinearGradient(0, floorY - hgt, 0, floorY); g.addColorStop(0, 'rgba(255,230,140,0)'); g.addColorStop(0.6, `rgba(255,210,110,${0.75*k})`); g.addColorStop(1, `rgba(255,250,220,${0.95*k})`);
+        const w = (40 + 50*Math.min(1, t*4))*sc; ctx.fillStyle = g; ctx.fillRect(x - w/2, floorY - hgt, w, hgt);
+        ctx.strokeStyle = `rgba(255,220,120,${k})`; ctx.lineWidth = 4*sc; ctx.beginPath(); ctx.ellipse(x, floorY, (40 + t*160)*sc, (10 + t*40)*sc, 0, 0, Math.PI*2); ctx.stroke();
+        for (let i = 0; i < 10; i++) { const a = i*0.63 + r.life*3, yy = floorY - ((t*1.6 + i/10) % 1)*hgt; ctx.fillStyle = `rgba(255,240,180,${0.8*k})`; ctx.beginPath(); ctx.arc(x + Math.sin(a)*w*0.6, yy, 3*sc, 0, Math.PI*2); ctx.fill(); }
+        ctx.restore(); ctx.save(); ctx.globalAlpha = Math.min(1, k*2); ctx.textAlign = 'center'; ctx.font = `900 ${Math.round(30*Math.max(0.8, sc))}px ${FONT}`; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(40,20,0,0.9)'; ctx.lineJoin = 'round';
+        const ty = floorY - (r.side === 'R' && boss ? H*0.16 : 105*sc) - t*12; /* below the number stack */ ctx.strokeText('✦ ' + T('revived') + ' ✦', x, ty); ctx.fillStyle = '#ffe07a'; ctx.fillText('✦ ' + T('revived') + ' ✦', x, ty); ctx.restore(); } }
     // beams
     f.beams = f.beams.filter(b => (b.life -= dt) > 0);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -1207,7 +1216,7 @@
       const used = new Set(f.nums.filter(o => o !== n && o.side === n.side && o.ln !== undefined && o.l0 - o.life < 0.7).map(o => o.ln)); let k = 0; while (used.has(k) && k < 7) k++; n.ln = k; }
     const LANE = [0, -1, 1, -2, 2, -3, 3, -4];
     for (const n of f.nums) { const x = n.side === 'R' ? rx : lx, faint = n.imm || n.miss; /* v2.11.2: the many IMMUNE / miss tags are small and faint */ const nz = W < 600 ? 0.72 : 1; /* phones: smaller numbers */ ctx.font = `bold ${(faint ? 14 : n.crit ? 30 : 20)*Math.max(0.8, sc)*nz}px ${FONT}`; ctx.fillStyle = n.heal ? '#60ff90' : n.el ? EL_COL[n.el] : n.crit ? '#ffcc33' : (n.side === 'L' ? '#ff5050' : '#fff');
-      ctx.globalAlpha = Math.min(1, n.life*2)*(faint ? 0.55 : 1); const tx = n.elc ? EL_ICO[n.elc] + ' ' + T('elRot') : n.stun ? T('stunned') : n.miss ? T('qMiss') : n.rev ? '🔥 ' + Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt)) + '%' : n.imm ? T('immune') : (n.heal ? '+' : '') + (n.el ? EL_ICO[n.el] : '') + (n.crit ? '✴' : '') + fmt(n.v) + (n.eff > 1 ? ' ▲' : n.eff < 1 ? ' ▼' : ''); const hw = ctx.measureText(tx).width/2 + 6;
+      ctx.globalAlpha = Math.min(1, n.life*2)*(faint ? 0.55 : 1); const tx = n.elc ? EL_ICO[n.elc] + ' ' + T('elRot') : n.stun ? T('stunned') : n.miss ? T('qMiss') : n.rev ? '🔥 ' + (n.pct !== undefined ? n.pct : Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt))) + '%' : n.imm ? T('immune') : (n.heal ? '+' : '') + (n.el ? EL_ICO[n.el] : '') + (n.crit ? '✴' : '') + fmt(n.v) + (n.eff > 1 ? ' ▲' : n.eff < 1 ? ' ▼' : ''); const hw = ctx.measureText(tx).width/2 + 6;
       const age = n.l0 - n.life, pop = 1 + 0.6*Math.max(0, 1 - age/0.12); let px, py;
       if (numSt() === 1) { px = x + n.rx*sc*nz; py = floorY - 190*sc + n.ry*sc*nz - age*25; }
       else if (numSt() === 2) { const base = floorY - 150*sc, step = 32*sc*nz, mx = Math.max(3, Math.floor((base - 90)/step)); px = x; py = base - (n.ln % mx)*step - age*10; }

@@ -280,14 +280,19 @@
     const gg = c.createLinearGradient(0, -18, 0, 18); gg.addColorStop(0, P[0]); gg.addColorStop(1, P[1]); c.fillStyle = gg; c.strokeStyle = gg;
     c.shadowColor = P[1]; c.shadowBlur = 8; glyph(c, k, 18); return icoCache[k] = cv; };
   const critImg = new Image(); critImg.src = 'img/crit.png'; /* v2.11.6 crit badge (the user's own artwork) */
+  let critRed = null; /* v2.11.8: red copy for the boss's crits on you (colours shifted to red, black outline/shadow kept) */
+  critImg.onload = () => { try { const c = document.createElement('canvas'); c.width = critImg.naturalWidth; c.height = critImg.naturalHeight; const x = c.getContext('2d'); x.drawImage(critImg, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), a = d.data; for (let i = 0; i < a.length; i += 4) { const m = Math.max(a[i], a[i + 1], a[i + 2]); if (m < 40) continue; a[i] = Math.min(255, m*1.05); a[i + 1] = a[i + 1]*0.2; a[i + 2] = a[i + 2]*0.25; }
+    x.putImageData(d, 0, 0); critRed = c; } catch(e) { critRed = null; } };
   R.dmgKind = (n, side) => n.heal ? 'heal' : n.imm || n.miss ? 'imm' : n.el ? n.el : side === 'L' ? 'hurt' : n.crit ? 'crit' : 'hit';
   // draws one damage-skin number centred at (0,0) on an already translated/scaled ctx
   R.dmgSkin = (ctx, txt, kind, size, crit, eff) => { /* eff: element multiplier (>1 counter ▲, <1 resisted ▼) */
     const P = DPAL[kind] || DPAL.hit; ctx.font = `900 ${size}px ${typeof FONT !== 'undefined' ? FONT : 'sans-serif'}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const tw = ctx.measureText(txt).width, ic = size*1.05, gap = size*0.12, showIco = kind !== 'hit' && kind !== 'imm' && kind !== 'crit', /* v2.11.7: a neutral crit shows only the burst icon */ showCrit = crit && critImg.complete && critImg.naturalWidth,
-      ci = size*1.25, wIco = (showCrit ? ci*0.82 : 0) + (showIco ? ic + gap : 0), x0 = -(tw + wIco)/2;
+    const tw = ctx.measureText(txt).width, ic = size*1.05, gap = size*0.12, showIco = kind !== 'hit' && kind !== 'imm' && kind !== 'crit' && kind !== 'hurt', /* v2.11.7/8: neutral crit, immune and hits on you: no badge */ showCrit = crit && critImg.complete && critImg.naturalWidth,
+      ci = size*1.25, arr = !showIco && eff && eff !== 1, ar0 = size*0.36, wIco = (showCrit ? ci*0.82 : 0) + (showIco ? ic + gap : 0) + (arr ? ar0*2 + gap : 0), x0 = -(tw + wIco)/2;
     let cx = x0;
-    if (showCrit) { ctx.drawImage(critImg, cx - ci*0.12, -ci*0.55, ci, ci); cx += ci*0.82; } /* v2.11.6: crit = the burst icon; neutral / immune = no icon */
+    if (showCrit) { ctx.drawImage(kind === 'hurt' && critRed ? critRed : critImg, cx - ci*0.12, -ci*0.55, ci, ci); cx += ci*0.82; }
+    /* v2.11.9: the arrow for hits on you is drawn after the number (below) */ /* v2.11.6: crit = the burst icon; neutral / immune = no icon */
     if (showIco) { ctx.drawImage(R.dmgIcon(kind), cx, -ic/2, ic, ic);
       if (eff && eff !== 1) { const up = eff > 1, ax = cx + ic*0.86, ay = -ic*0.36, ar = ic*0.24; ctx.save(); ctx.fillStyle = up ? '#ff3a2a' : '#6a7080'; ctx.strokeStyle = '#0a0610'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); const d = up ? -1 : 1; ctx.moveTo(ax, ay + d*ar*0.6); ctx.lineTo(ax - ar*0.55, ay - d*ar*0.35); ctx.lineTo(ax + ar*0.55, ay - d*ar*0.35); ctx.closePath(); ctx.fill(); ctx.restore(); } /* counter / resisted badge */
@@ -297,5 +302,7 @@
     ctx.lineWidth = Math.max(1, size*0.06); ctx.strokeStyle = P[2]; ctx.strokeText(txt, tx, 0);
     ctx.fillStyle = g; ctx.fillText(txt, tx, 0);
     ctx.globalAlpha *= 0.5; ctx.fillStyle = '#fff'; ctx.save(); ctx.beginPath(); ctx.rect(tx, -size*0.5, tw, size*0.28); ctx.clip(); ctx.fillText(txt, tx, 0); ctx.restore(); // top gloss
+    if (arr) { const up = eff > 1, ax = tx + tw + gap + ar0, ay = 0; ctx.save(); ctx.globalAlpha = Math.min(1, ctx.globalAlpha*2); ctx.fillStyle = up ? '#2ecc60' : '#ff3a2a'; ctx.strokeStyle = '#0a0610'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ax, ay, ar0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); const dd = up ? -1 : 1; ctx.moveTo(ax, ay + dd*ar0*0.6); ctx.lineTo(ax - ar0*0.55, ay - dd*ar0*0.35); ctx.lineTo(ax + ar0*0.55, ay - dd*ar0*0.35); ctx.closePath(); ctx.fill(); ctx.restore(); } /* hits on you: ▲ green (it counters you) / ▼ red (you resist) */
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center'; };
 })();
