@@ -148,7 +148,8 @@
   });
   let lbData = [];
   Net.on('lb', arr => { lbData = arr; if (lbTab === 'world') renderLB(); });
-  function pushLB(){ Net.pushLB({ n: S.name || '?', t: S.t, l: S.L, r: S.R, pl: Math.max(0, ...Object.values((S.hell || {}).pets || {}).map(p => p.lv || 0)), e: S.E, ph: Math.round((S.playSec || 0)/360)/10, tr: Math.round(transEff(S)), s: S.t*1e6 + S.L, nk: S.nk || 'none' }); }
+  let lbBlock = false;
+  function pushLB(){ if (lbBlock) return; Net.pushLB({ n: S.name || '?', t: S.t, l: S.L, r: S.R, pl: Math.max(0, ...Object.values((S.hell || {}).pets || {}).map(p => p.lv || 0)), e: S.E, ph: Math.round((S.playSec || 0)/360)/10, tr: Math.round(transEff(S)), s: S.t*1e6 + S.L, nk: S.nk || 'none' }); }
 
   // ---------------- HUD ----------------
   let lastHUD = '';
@@ -239,7 +240,7 @@
       ${S.R ? `<tr><td>✦ ${T('rebirths')}</td><td>${fmtR(S.R)}</td></tr><tr><td>💠 ${T('essence')}</td><td>${S.E}</td></tr><tr><td>💠 ${T('essBonus')}</td><td>×${F.essMult(S.E).toFixed(2)}</td></tr>` : ''}
       <tr><td>📈 ${T('xpBonus')}</td><td>×${((1 + Math.min(S.R, REBIRTH_SOFT))*(1 + 0.05*S.stelae.length)*(1 + 0.01*(S.marks||0))).toFixed(2)}</td></tr>
       ${S.stelae.length ? `<tr><td>🗿 ${T('stelae')}</td><td>${S.stelae.length} / ${STELAE.length}</td></tr>` : ''}
-      ${S.marks ? `<tr><td>⛩ ${T('marks')}</td><td>${S.marks} / ${MAX_MARKS}</td></tr>` : ''}${S.shards ? `<tr><td>🪞 ${T('shards')}</td><td>${S.shards} / ${MAX_SHARDS} (+${Math.round(S.shards*SHARD_BONUS*100)}%)</td></tr>` : ''}${sanctBonus(S) ? `<tr><td>⛩ ${T('sanctBonus')}</td><td>+${Math.round(sanctBonus(S)*100)}%</td></tr>` : ''}${S.best > MAX_TITLE ? `<tr><td>🗼 ${T('towerBest')}</td><td>${S.best - MAX_TITLE}</td></tr>` : ''}${Object.keys(S.nm || {}).length ? `<tr><td>👁 ${T('nmTiers')}</td><td>${SYMBOLS.map(x => SYM_ICO[x.id] + ROMAN(nmTier(S, x.id) || 0 ) ).join(' ')}</td></tr>` : ''}${S.petUnlock ? `<tr><td colspan="2">${T('petSoon')}</td></tr>` : ''}${S.trans ? `<tr><td>✧ ${T('trans')}</td><td>+${fmt(transEff(S))}/h</td></tr>` : ''}${(S.xeno || {}).lv ? `<tr><td>🛸 ${T('xenoLv').replace('{n}', S.xeno.lv)}</td><td>+${S.xeno.lv*2}% · ✴+${S.xeno.lv}%</td></tr>` : ''}${activePassives(S).length ? `<tr><td>✦ ${T('talents')}</td><td>${activePassives(S).map(id => PASSIVES[id].ico + ' ' + ROMAN(passiveRank(S, id))).join(' · ')}</td></tr>` : ''}<tr><td>⚔ ${T('pvpWins')}</td><td>${S.pvpW}</td></tr></table>${S.marks ? `<p class="muted small">⛩ ${T('markEffect')}</p>` : ''}
+      ${S.marks ? `<tr><td>⛩ ${T('marks')}</td><td>${S.marks} / ${MAX_MARKS}</td></tr>` : ''}${S.shards ? `<tr><td>🪞 ${T('shards')}</td><td>${S.shards} / ${MAX_SHARDS} (+${Math.round(S.shards*SHARD_BONUS*100)}%)</td></tr>` : ''}${sanctBonus(S) ? `<tr><td>⛩ ${T('sanctBonus')}</td><td>+${Math.round(sanctBonus(S)*100)}%</td></tr>` : ''}${S.best > MAX_TITLE ? `<tr><td>🗼 ${T('towerBest')}</td><td>${S.best - MAX_TITLE}</td></tr>` : ''}${Object.keys(S.nm || {}).length ? `<tr><td>👁 ${T('nmTiers')}</td><td>${SYMBOLS.map(x => SYM_ICO[x.id] + ROMAN(nmTier(S, x.id) || 0 ) ).join(' ')}</td></tr>` : ''}${S.petUnlock && S.hell && Object.keys(S.hell.pets || {}).length ? `<tr><td>${T('petSoon')}</td><td>${Object.keys(S.hell.pets).length} / ${Object.keys(PETS).length}</td></tr>` : ''}${S.trans ? `<tr><td>✧ ${T('trans')}</td><td>+${fmt(transEff(S))}/h</td></tr>` : ''}${(S.xeno || {}).lv ? `<tr><td>🛸 ${T('xenoLv').replace('{n}', S.xeno.lv)}</td><td>+${S.xeno.lv*2}% · ✴+${S.xeno.lv}%</td></tr>` : ''}${activePassives(S).length ? `<tr><td>✦ ${T('talents')}</td><td>${activePassives(S).map(id => PASSIVES[id].ico + ' ' + ROMAN(passiveRank(S, id))).join(' · ')}</td></tr>` : ''}<tr><td>⚔ ${T('pvpWins')}</td><td>${S.pvpW}</td></tr></table>${S.marks ? `<p class="muted small">⛩ ${T('markEffect')}</p>` : ''}
       ${S.stelae.length ? `<div class="lore">${S.stelae.map(i => `<p>🗿 ${esc(STELAE_LORE[i][S.lang])}</p>`).join('')}</div>` : ''}
       <div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
   }
@@ -336,7 +337,7 @@
     [['vM', 'm'], ['vS', 's'], ['vA', 'a']].forEach(([id, k]) => { $(id).oninput = e => { S.vol[k] = +e.target.value; AudioM.setVol(S.vol); }; $(id).onchange = () => { save(); if (k === 's') sfx.lvl(); }; });
     $('sExp').onclick = () => { const b = $('sBox'); b.style.display = 'block'; b.value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); b.select(); };
     $('sImp').onclick = () => { const b = $('sBox'); if (b.style.display !== 'block' || !b.value.trim()) { b.style.display = 'block'; b.value = ''; b.placeholder = T('importPrompt'); b.focus(); return; }
-      try { const o = migrate(JSON.parse(decodeURIComponent(escape(atob(b.value.trim()))))); if (typeof o.t !== 'number' || typeof o.L !== 'number') throw 0; S = Object.assign(DEF(), o); save(); toast(T('importOk')); refreshHUD(true); pushLB(); closeModal(); } catch(e) { toast(T('importBad')); } };
+      try { const o = migrate(JSON.parse(decodeURIComponent(escape(atob(b.value.trim()))))); if (typeof o.t !== 'number' || typeof o.L !== 'number') throw 0; lbBlock = true; S = Object.assign(DEF(), o); save(); toast(T('importOk')); closeModal(); setTimeout(() => location.reload(), 700); /* v2.11.10: reload so the online id matches the imported save — pushing now would overwrite the PREVIOUS save's leaderboard entry */ } catch(e) { toast(T('importBad')); } };
     $('sLeave').onclick = () => $('leaveBtn').onclick();
   };
   // ---------------- v1.3 Wardrobe & unlocks ----------------
@@ -732,7 +733,7 @@
     const f = fight; fight = null; scene = 'world'; $('hud').classList.remove('dim'); $('fightUI').style.display = 'none'; $('fightHelp').style.display = 'none';
     if (f.kind === 'boss') { me.x = GATE.x; me.y = GATE.y + 200; if (f.result) { S.stats.bossWins = (S.stats.bossWins || 0) + 1; setTimeout(checkTop, 100);
       if (f.B.queen) { const first = !S.queenDown; S.queenDown = 1; S.petUnlock = 1; if (f.tower && f.tower.owed) save(); else titleUp(true); if (first) setTimeout(() => { sfx.title(); flash('#fff8d8', 1.2);
-        modal(`<h2 style="color:#ffe9a8">✴ ${T('qDownT')} ✴</h2><p class="muted"><i>${esc(T('qQuote'))}</i></p><p style="white-space:pre-line">${esc(T('qDown'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 1200); return; }
+        modal(`<h2 style="color:#ffe9a8">✴\u00a0${T('qDownT')}\u00a0✴</h2><p class="muted"><i>${esc(T('qQuote'))}</i></p><p style="white-space:pre-line">${esc(T('qDown'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 1200); return; }
       if (f.B.id === 'finalmirror') { S.stats.finalWins = (S.stats.finalWins || 0) + 1; const first = !S.ended; S.ended = true; save(); if (first) { playEnding(() => titleUp(true)); return; } }
       titleUp(true); } }
     else if (f.kind === 'avici') { const H = hellS(); const [x, y] = aviPos(); me.x = x; me.y = y + 230;
@@ -878,7 +879,7 @@
   const hallPos = i => [hellMidX(hallY(i)) + (HALL_DUO[i] ? 170 : 0), hallY(i) - 90], guardPos = i => [hellMidX(hallY(i)) - 200, hallY(i) - 40], aviPos = () => [hellMidX(aviciY()), aviciY() - 90], altarPos = () => [hellMidX(hallY(0)) + 330, hallY(0) + 140], wheelPos = () => [hellMidX(hallY(0)) - 330, hallY(0) + 140], bossKey = (i, gd) => i === 'av' ? 'av' : 'h' + i + (gd ? 'g' : 'k'), isDead = k => !!((S.hell || {}).dead || {})[k],
     aliveConquered = () => { const H = S.hell || {}; let n = 0; for (let i = 0; i < Math.min(H.cl || 0, HELL.halls); i++) { if (!isDead(bossKey(i))) n++; if (HALL_DUO[i] && !isDead(bossKey(i, 1))) n++; } if (H.avici && !isDead('av')) n++; return n; }, sealPos = i => [hellMidX(hallY(i) + HELL.plaza), hallY(i) + HELL.plaza - 30];
   const inPlaza = (x, y) => { for (let i = 0; i < HELL.halls; i++) if (Math.hypot(x - hellMidX(hallY(i)), (y - hallY(i))*1.3) < HELL.plaza + 40) return true; return y < HELL.y0 + 420; }; // safe zones: halls + Nại Hà bridge
-  let encT = 0; const petPos = { x: 0, y: 0 };
+  let encT = 0; const petPos = { x: 0, y: 0 }, petSt = { v: 0, face: 1, ph: 0 }, PET_FLY = new Set(['p_phoenix', 'p_thawk', 'p_eagle', 'p_bat', 'p_koi']);
   let ghostT = 0, ghostGone = null; // v2.10.10 easter egg
   function ghostTick(dt){ const g = ghostSpot(S, Date.now()); if (!g || S.ghostW === g.w) { ghostT = 0; return; }
     if (Math.hypot(me.x - g.x, me.y - g.y) > GHOST.near) { ghostT = Math.max(0, ghostT - dt); return; }
@@ -1093,8 +1094,18 @@
     const evw = eventAt(Date.now()); if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
     if (vis(GATE.x, GATE.y, 500)) list.push({ y: GATE.y, f: () => { const [sx, sy] = w2s(GATE.x, GATE.y); R.gate(ctx, sx, sy, cam.z, time, capped()); } });
     for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || !o.pt || !petsUnlocked()) continue; /* no pet spoilers before you own one */ const px = o.x - (o.f || 1)*70, py = o.y + 6; list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.petField(ctx, o.pt, sx, sy, 58*cam.z, time + 2, o.pl); } }); } // v2.7 pets
-    { const pid = (S.hell || {}).pet; if (pid) { const tx = me.x - me.face*70, ty = me.y + 6; petPos.x += (tx - petPos.x)*Math.min(1, dt*5); petPos.y += (ty - petPos.y)*Math.min(1, dt*5); if (Math.hypot(petPos.x - tx, petPos.y - ty) > 600) { petPos.x = tx; petPos.y = ty; }
-      list.push({ y: petPos.y, f: () => { const [sx, sy] = w2s(petPos.x, petPos.y); R.petField(ctx, pid, sx, sy, 58*cam.z, time, ((S.hell.pets || {})[pid] || {}).lv || 1); } }); } }
+    { const pid = (S.hell || {}).pet; if (pid) { /* v2.11.15 pet follows: keeps a little distance, walks/hops when moving, breathes when idle, faces where it goes (faces you when idle) */
+      const tx = me.x - me.face*70, ty = me.y + 6, dx = tx - petPos.x, dy = ty - petPos.y, dist = Math.hypot(dx, dy), P = petSt;
+      if (dist > 600) { petPos.x = tx; petPos.y = ty; P.v = 0; }
+      else { const go = dist > (P.v > 20 ? 8 : 34); /* small dead zone: it does not twitch on every step of yours */ const sp = go ? Math.min(900, 90 + dist*5) : 0; P.v += (sp - P.v)*Math.min(1, dt*8);
+        if (dist > 0.5 && P.v > 1) { const st = Math.min(dist, P.v*dt); petPos.x += dx/dist*st; petPos.y += dy/dist*st; if (Math.abs(dx) > 4) P.face = dx > 0 ? 1 : -1; } }
+      if (P.v < 20 && Math.abs(me.x - petPos.x) > 6) P.face = me.x > petPos.x ? 1 : -1;
+      P.ph += P.v*dt*0.045;
+      list.push({ y: petPos.y, f: () => { const [sx, sy] = w2s(petPos.x, petPos.y), z = cam.z, mv = Math.min(1, P.v/120), fly = PET_FLY.has(pid);
+        const hop = fly ? Math.sin(time*2.6)*5*z + 10*z : -Math.abs(Math.sin(P.ph))*9*z*mv + Math.sin(time*2.2)*1.2*z*(1 - mv), sq = fly ? 1 : 1 + (mv ? 0.07*Math.cos(P.ph*2)*mv : 0.025*Math.sin(time*2.4));
+        ctx.save(); ctx.translate(sx, sy); if (fly) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, 16*z, 4*z, 0, 0, Math.PI*2); ctx.fill(); }
+        ctx.translate(0, -hop); ctx.rotate(fly ? P.face*0.12*mv : P.face*0.05*mv*Math.sin(P.ph*2)); ctx.scale(P.face/Math.sqrt(sq), sq);
+        R.petField(ctx, pid, 0, 0, 58*z, time, ((S.hell.pets || {})[pid] || {}).lv || 1); ctx.restore(); } }); } }
     for (const id in others) { const o = others[id]; if (!vis(o.x, o.y)) continue; list.push({ y: o.y, f: () => { const [sx, sy] = w2s(o.x, o.y); if (o.xl) R.xenoAura(ctx, sx, sy, cam.z*1.25, o.xl, time); o.horn = o.hn || 0; o.tail = !!o.tl; R.character(ctx, sx, sy, cam.z*1.25, o, time); nameTag(sx, sy, o.n, o.t, false, o.nk); } }); }
     list.push({ y: me.y, f: () => { const [sx, sy] = w2s(me.x, me.y); if ((S.xeno || {}).lv) R.xenoAura(ctx, sx, sy, cam.z*1.25, S.xeno.lv, time); R.character(ctx, sx, sy, cam.z*1.25, Object.assign(me, { t: S.t, sk: S.sk, as: S.as, horn: hornLv(), tail: tailOn() }), time); nameTag(sx, sy, S.name, S.t, true, S.nk); } });
     list.sort((a, b) => a.y - b.y); list.forEach(o => o.f());
