@@ -1,6 +1,6 @@
 // GodK Bá Khí v1.0 — data: titles, tiers, bosses, i18n, formulas
 'use strict';
-const GAME_VERSION = '2.11.17';
+const GAME_VERSION = '2.12.2';
 const ASCEND_FROM = 30, ASCEND_K = 0.013, R1_END = 25, R1_HP = 0.96; // v1.11.2: gate 26+ = exactly v2.2 difficulty; only realm 1 (1–25) eased // v1.11: gates 1–200 = original difficulty; Boss Ascension + Transformation only from gate 201
 const FONT = "'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif";
 const SAVE_KEY = 'godk_ba_khi_save_v1';
@@ -414,8 +414,8 @@ const I18N = {
   }
 };
 // v2.11.3 settings: damage-number style + "T" unit (defaults keep the old look)
-Object.assign(I18N.en, { numStyle: 'Damage numbers', numS0: 'Classic', numS1: 'Scattered', numS2: 'Stacked', numUnit: 'Big numbers', numU0: 'up to B', numU1: 'up to T', revived: 'Revived' });
-Object.assign(I18N.vi, { numStyle: 'Số sát thương', numS0: 'Cổ điển', numS1: 'Rải ngẫu nhiên', numS2: 'Chồng cột', numUnit: 'Số lớn', numU0: 'tới B', numU1: 'tới T', revived: 'Hồi sinh' });
+Object.assign(I18N.en, { dailyT: '🎁 Daily gift', dailyGet: 'Claim', dailyGot: '🎁 +{e} Essence', echoName: 'Memory', echoFight: 'Face it', echoWin: 'The memory fades · +{e} Essence', echoNew: '📖 New in the Codex', whereEcho: 'Memory', numStyle: 'Damage numbers', numS0: 'Classic', numS1: 'Scattered', numS2: 'Stacked', numUnit: 'Big numbers', numU0: 'up to B', numU1: 'up to T', revived: 'Revived' });
+Object.assign(I18N.vi, { dailyT: '🎁 Quà mỗi ngày', dailyGet: 'Nhận', dailyGot: '🎁 +{e} Tinh hoa', echoName: 'Ký Ức', echoFight: 'Đối mặt', echoWin: 'Ký ức tan biến · +{e} Tinh hoa', echoNew: '📖 Mới ghi vào Cẩm Nang', whereEcho: 'Ký Ức', numStyle: 'Số sát thương', numS0: 'Cổ điển', numS1: 'Rải ngẫu nhiên', numS2: 'Chồng cột', numUnit: 'Số lớn', numU0: 'tới B', numU1: 'tới T', revived: 'Hồi sinh' });
 
 
 // ===================== v1.3 cosmetics =====================
@@ -1179,3 +1179,25 @@ Object.assign(TOWER_JAIL, {
     intro: { en: ['The oil boils in every colour.', 'Feed it the wrong one and it grows.'], vi: ['Dầu sôi đủ mọi màu.', 'Cho nó ăn sai thứ, nó lớn thêm.'] } },
   150: { id: 'j_emperor', hell: 1, hue: 280, el: 'dark', hudIco: '👑', jail: 'judge', mult: 11.9, pas: ['shell', 'tigerfang', 'multi'], en: 'Demon Emperor of the Nine Netherworlds', vi: 'Cửu U Ma Hoàng',
     intro: { en: ['Every hell you crossed answers to him.', 'In his hand: the Mirror of Karma.'], vi: ['Mọi tầng ngục ngươi vừa qua đều quỳ dưới chân hắn.', 'Trong tay hắn: Nghiệt Kính.'] } } });
+
+// ==================== v2.12 Memory echoes (Quái Ký Ức) ====================
+// After GODK (title 300) a faded memory of a boss you could have met wanders the overworld now and then.
+// No spoilers: only bosses from content already reached (gate/rift/roam pool up to your tier, Tower floors already
+// passed, Sanctum symbols cleared, Xeno chain cleared). Ones missing from the Codex come first (70 %).
+// Strength 40–100 % of your own stats; reward 2K–10K Essence by strength (×0.25 before Transcendence). Cooldown ~10 min.
+const ECHO = { hpK: 5, atkK: 0.95, /* engine (save congs): k0.4 → 100 % win ~5 rounds · k0.85 → ~100 % · k1.0 → ~35 % */ from: 300, cd: 10*60*1000, cdLose: 3*60*1000, jitter: 0.25, kMin: 0.4, kMax: 1.0, eMin: 2000, eMax: 10000, preTrans: 0.25, newBias: 0.7, dist: [500, 1100] };
+function echoPool(S){
+  const out = [], seen = new Set(), add = B => { if (B && B.id && !seen.has(B.id) && !['mirrorself', 'finalmirror'].includes(B.id)) { seen.add(B.id); out.push(B); } };
+  unlockedBosses(Math.min(S.best || 1, MAX_TITLE)).forEach(add);
+  const passed = Math.max(0, (S.best || 0) - MAX_TITLE);                      // floor n is passed once best ≥ 300 + n
+  for (let fl = 1; fl <= Math.min(passed, TOWER_TOP); fl++) { const B = towerBoss(fl); if (B === QUEEN && !S.queenDown) continue; add(B); }
+  SYMBOLS.forEach(sym => { if ((S.sanct || {})[sym.id]) add(sym); });
+  XENO_BOSSES.slice(0, S.xs || 0).forEach(add);
+  return out;
+}
+const echoReward = (S, k) => Math.round((ECHO.eMin + (ECHO.eMax - ECHO.eMin)*Math.max(0, Math.min(1, (k - ECHO.kMin)/(ECHO.kMax - ECHO.kMin))))*(S.trans ? 1 : ECHO.preTrans));
+
+// ==================== v2.12.1 Daily gift ====================
+// Once per calendar day (server clock via Net.now): 2 hours of AFK (standing) Essence flow; before Transcendence 500 → 2.5K by title.
+const DAILY = { afkH: 2, preMin: 500, preMax: 2500 };
+const dailyReward = S => S.trans ? Math.round(transEff(S)*TRANS.stand*DAILY.afkH) : Math.round(DAILY.preMin + (DAILY.preMax - DAILY.preMin)*Math.min(1, (S.t || 1)/MAX_TITLE));

@@ -30,7 +30,7 @@
       if (S.queenDown || S.best >= MAX_TITLE + QUEEN_FLOOR) S.gb26 = 1;
       const raw = S.trans ? (S.transRate || 0) : 0, lost = raw - transEff(S); if (lost > 0) { const e = Math.round(COMP_HOURS*lost); S.E += e; S.compE = e; S.compMsg = 1; } }
     if (S.mig251) return; S.mig251 = 1; const top = MAX_TITLE + QUEEN_FLOOR; // 425 = floor 125 cleared
-    if (S.t > top || S.best > top) { S.comp = { t: S.t, best: S.best, L: S.L, R: S.R, E: S.E, rate: S.transRate || 0, at: Date.now() };
+    if (S.t > top || S.best > top) { S.comp = { t: S.t, best: S.best, L: S.L, R: S.R, E: S.E, rate: S.transRate || 0, at: Net.now() };
       S.t = Math.min(S.t, S.queenDown ? top : top - 1); S.best = Math.min(S.best, top); S.L = Math.min(S.L, F.levelCap(S.t)); S.xp = 0; S.towerResetMsg = 1; } }
   function save(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){} }
   load();
@@ -101,7 +101,7 @@
   function titleColor(t){ const A = R.auraStyle(t); if (A.void) return `hsl(${A.oh},100%,72%)`; return `hsl(${A.h},${Math.max(40, A.s)}%,${Math.min(80, Math.max(60, A.l))}%)`; }
   const myStats = () => { const s = F.stats(S.L, S.t, S.E, S.marks, S.shards, sanctBonus(S)), g = gearMult(S), x = xenoMult(S); // v2.1: Xeno levels; gear hook (off)
     return { hp: s.hp*g.hp*x, atk: s.atk*g.atk*x, def: s.def*g.def*x, crit: Math.min(0.95, s.crit + g.crit + xenoCrit(S)) }; };
-  const buffOn = () => Date.now() < (S.buffUntil || 0);
+  const buffOn = () => Net.now() < (S.buffUntil || 0); /* v2.12.2: every gameplay clock (events, buffs, cooldowns, daily gift) uses the server-corrected Net.now() — changing the device clock no longer skips cooldowns or summons events */
   const capped = () => S.L >= F.levelCap(S.t);
   const inWell = () => WELLS.some(([x, y]) => Math.hypot(me.x - x, me.y - y) < 70);
 
@@ -133,6 +133,7 @@
     if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p>${(S.comp || {}).xenoEold !== undefined ? `<p>${esc(T('xenoCompD').replace('{e}', fmt(S.E)))}</p>` : ''}<div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
     if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
     if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
+    setTimeout(dailyCheck, 4500); /* v2.12.1 daily gift (after the server clock offset has loaded) */
     if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
     toast(`<b>${esc(T('room'))} #${esc(code)}</b><br><small>${esc(T('controls'))}</small>`, 5000);
   }
@@ -171,17 +172,17 @@
     $('xpFill').style.width = pct + '%'; $('xpFill').classList.toggle('capped', capped());
     const rate = F.xpRate(S, me.moving, inWell(), buffOn()); R.lowFx = !!S.fxLow;
     $('hRate').textContent = capped() ? '' : `${fmt(rate)} ${T('auraPerSec')} · ${inWell() ? T('well') : me.moving ? T('moving') : T('standing')}`;
-    const bl = (S.buffUntil || 0) - Date.now(); $('hBuff').style.display = bl > 0 ? 'block' : 'none'; if (bl > 0) $('hBuff').textContent = `⚡ ${T('buff')} · ${mmss(bl)}`;
-    const ev = eventAt(Date.now()); const evOpen = ev.active && S.buffEv !== ev.idx;
-    $('hEvent').innerHTML = evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Date.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Date.now())))}</span>`;
+    const bl = (S.buffUntil || 0) - Net.now(); $('hBuff').style.display = bl > 0 ? 'block' : 'none'; if (bl > 0) $('hBuff').textContent = `⚡ ${T('buff')} · ${mmss(bl)}`;
+    const ev = eventAt(Net.now()); const evOpen = ev.active && S.buffEv !== ev.idx;
+    $('hEvent').innerHTML = evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Net.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Net.now())))}</span>`;
     $('capMsg').style.display = capped() ? 'block' : 'none';
-    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap >= 140 && !(S.hell || {}).avici ? T('towerNeedAv') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${(TOWER_JAIL[fl] || {}).hudIco || EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Date.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
+    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap >= 140 && !(S.hell || {}).avici ? T('towerNeedAv') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${(TOWER_JAIL[fl] || {}).hudIco || EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Net.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
     else $('capMsg').textContent = T('capReached');
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
     if (tg) { const hgB = tg.kind === 'hg' || tg.kind === 'hgLock' ? HELL_GATE.guards[tg.i].B() : null;
-      const lbl = tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
-      $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
+      const lbl = tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'echo' ? `👻 ${T('echoFight')} · ${(S.bestiary || {})[echo.B.id] ? (S.lang === 'vi' ? echo.B.vi : echo.B.en) : '???'}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
+      $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'echo' ? '#9fe0ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
   }
 
   let lbTab = 'room';
@@ -362,7 +363,7 @@
   }
   $('btnWardrobe').onclick = openWardrobe;
   // ---------------- v1.8 Bestiary ----------------
-  const WHERE = { hall: 'hellName', hmob: 'hellName', hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', mirror: 'whereMirror', final: 'whereFinal' };
+  const WHERE = { hall: 'hellName', hmob: 'hellName', hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', echo: 'whereEcho', mirror: 'whereMirror', final: 'whereFinal' };
   function drawBossThumb(c, B, t){ const x = c.getContext('2d'), W_ = c.width, H_ = c.height; x.fillStyle = '#0a0710'; x.fillRect(0, 0, W_, H_);
     if (B.id === 'mirrorself' || B.id === 'finalmirror') { R.character(x, W_/2, H_ - 14, H_/130, { t: B.id === 'finalmirror' ? MAX_TITLE : S.t, sk: S.sk, face: -1, fx: {}, mirror: true, seed: 3 }, t); return; }
     const sz = H_*0.72; x.save(); R.bossAura(x, W_/2, H_ - 10, sz, t, 4, 0); x.restore(); R.boss(x, B.id, W_/2, H_ - 10, sz, t, { hue: B.hue, hurt: 0, atk: 0, g: 100, target: [-200, -40], fx: {} }); }
@@ -387,7 +388,7 @@
   }
   $('btnBestiary').onclick = openBestiary;
   function unlockTick(){
-    if (scene === 'lobby' || Date.now() - unlockT < 2500) return; unlockT = Date.now(); S.unlocks = S.unlocks || [];
+    if (scene === 'lobby' || Net.now() - unlockT < 2500) return; unlockT = Net.now(); S.unlocks = S.unlocks || [];
     if (!S.unlocks.length) { for (const k in COS) for (const it of COS[k][0]) if (reqMet(S, it.req)) S.unlocks.push(k + ':' + it.id); save(); return; } // first run: no spam
     if (scene !== 'world') return; // don't cover fights / endings
     const fresh = []; for (const k in COS) for (const it of COS[k][0]) { const id = k + ':' + it.id; if (!S.unlocks.includes(id) && reqMet(S, it.req)) { S.unlocks.push(id); fresh.push([k, it]); } }
@@ -432,7 +433,7 @@
     }
     if (autoTitle && capped() && S.t < S.best) S.t++;
     if (capped()) S.xp = 0;
-    if (S.t !== t0) { if (S.catchupFx) { if (Date.now() - skipToastT > 4000) { skipToastT = Date.now(); toast('💥 ' + T('gateSkip') + (S.t - t0 > 1 ? ` ×${S.t - t0}` : '')); } titleFx(t0, false); } else titleQuiet(); }
+    if (S.t !== t0) { if (S.catchupFx) { if (Net.now() - skipToastT > 4000) { skipToastT = Net.now(); toast('💥 ' + T('gateSkip') + (S.t - t0 > 1 ? ` ×${S.t - t0}` : '')); } titleFx(t0, false); } else titleQuiet(); }
     return ups;
   }
   function titleUp(fromGate){
@@ -450,23 +451,23 @@
   function tryAutoBreak(){
     if (S.t >= S.best || !capped()) return;
     if (!S.catchupFx) { S.t += 1; S.xp = 0; titleQuiet(); return; } // v2.2: quiet by default (no banner storm after rebirth)
-    if (Date.now() - skipToastT > 4000) { skipToastT = Date.now(); toast('💥 ' + T('gateSkip')); }
+    if (Net.now() - skipToastT > 4000) { skipToastT = Net.now(); toast('💥 ' + T('gateSkip')); }
     titleUp(false);
   }
   // v2.2: re-passing already-conquered gates is silent; ONE banner when you are back at your highest title (Settings can restore the old effects)
   let quietT = 0;
-  function titleQuiet(){ refreshHUD(true); const now = Date.now(), done = S.t >= S.best;
+  function titleQuiet(){ refreshHUD(true); const now = Net.now(), done = S.t >= S.best;
     if (done || now - quietT > 3000) { quietT = now; save(); pushLB(); Net.sendMe(meNet(), true); }
     if (done) { sfx.title(); flash(titleColor(S.t), 0.5); bigBanner(T('caughtUp'), tn(S.t), titleColor(S.t), titleCss(S.t)); } }
 
   // ---------------- Interact / Gate ----------------
-  const riftReady = i => Date.now() >= ((S.riftCD || {})[i] || 0);
+  const riftReady = i => Net.now() >= ((S.riftCD || {})[i] || 0);
   function towerPaused(){ return S.t >= MAX_TITLE && towerFloor(S.t) > towerCapOf(S) && !!S.queenDown; } // v2.4: sealed after the Empress
   function queenOwed(){ return S.t >= MAX_TITLE && towerFloor(S.t) > QUEEN_FLOOR && !S.queenDown; } // v2.4.1: climbed past 125 before v2.4 → the Empress still blocks the gate (no rollback)
   const hgDown = i => !!(S.hg || [])[i];
   function nearTarget(){
     if (capped() && !towerPaused() && Math.hypot(me.x - GATE.x, me.y - GATE.y) < 170) return { kind: 'boss' };
-    if (Date.now() >= (S.mirrorCD || 0) && Math.hypot(me.x - MIRROR_GATE.x, me.y - MIRROR_GATE.y) < 130) return { kind: 'mirror' };
+    if (Net.now() >= (S.mirrorCD || 0) && Math.hypot(me.x - MIRROR_GATE.x, me.y - MIRROR_GATE.y) < 130) return { kind: 'mirror' };
     if (onHell()) { const H = hellS(); // v2.7 Map 3
       for (let i = 0; i < HELL.open; i++) { if (i > H.cl) break; const [x, y] = hallPos(i); if (!isDead(bossKey(i)) && Math.hypot(me.x - x, me.y - y) < 170) return { kind: 'hall', i };
         if (HALL_DUO[i]) { const [gx, gy] = guardPos(i); if (!isDead(bossKey(i, 1)) && Math.hypot(me.x - gx, me.y - gy) < 170) return { kind: 'hall', i, gd: 1 }; } }
@@ -477,14 +478,15 @@
       if (H.cl < HELL.halls) { const i = Math.min(HELL.open - 1, H.cl), [x, y] = sealPos(i); if (Math.hypot(me.x - x, me.y - y) < 220) return { kind: 'hseal' }; }
       return null; }
     if (S.best >= MAX_TITLE) { const hg = HELL_GATE; // v2.5 Quỷ Môn Quan
-      for (let i = 0; i < hg.guards.length; i++) { const q = hg.guards[i]; if (hgDown(i)) continue; if (Math.hypot(me.x - hg.x - q.dx, me.y - hg.y - q.dy) < 160) return S.queenDown ? (Date.now() >= ((S.hgcd || {})[i] || 0) ? { kind: 'hg', i } : null) : { kind: 'hgLock', i }; }
+      for (let i = 0; i < hg.guards.length; i++) { const q = hg.guards[i]; if (hgDown(i)) continue; if (Math.hypot(me.x - hg.x - q.dx, me.y - hg.y - q.dy) < 160) return S.queenDown ? (Net.now() >= ((S.hgcd || {})[i] || 0) ? { kind: 'hg', i } : null) : { kind: 'hgLock', i }; }
       if (S.hgOpen && Math.hypot(me.x - hg.x, me.y - hg.y) < 200) return { kind: 'hgDoor' }; }
     if (S.best >= MAX_TITLE && !S.xenoOpen && Math.hypot(me.x - XENO.gate[0], me.y - XENO.gate[1]) < 160 && xenoReady(0)) return { kind: 'xeno', i: 0 };
     if (onXeno()) for (const w of ['core', 'spire']) { const [ax, ay] = xenoAbs(XENO_SPOTS[w]); if (Math.hypot(me.x - ax, me.y - ay) < 170) { const i = xenoTargetIdx(w); if (i >= 0 && xenoReady(i)) return { kind: 'xeno', i }; } }
     if (S.sanctOpen && S.best >= SANCTUM.unlockTitle) for (const sym of SYMBOLS) { if (Math.hypot(me.x - SANCTUM.x - sym.dx, me.y - SANCTUM.y - sym.dy) < (sym.center ? 150 : 120)) { const st = sanctState(sym); if (st === 'ready') return { kind: 'sanct', sym }; } }
     for (let i = 0; i < RIFTS.length; i++) if (riftReady(i) && Math.hypot(me.x - RIFTS[i][0], me.y - RIFTS[i][1]) < 140) return { kind: 'rift', i };
-    const pool = unlockedBosses(S.t), now = Date.now();
+    const pool = unlockedBosses(S.t), now = Net.now();
     for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now >= ((S.roamCD || {})[i] || 0) && Math.hypot(me.x - r.x, me.y - r.y) < 150) return { kind: 'roam', i, r }; }
+    if (echo && Math.hypot(me.x - echo.x, me.y - echo.y) < 150) return { kind: 'echo' };
     return null;
   }
   function interact(){
@@ -492,7 +494,7 @@
     const tg = nearTarget(); if (!tg) return;
     if (tg.kind === 'hall') return startHall(tg.i, tg.gd); if (tg.kind === 'avici') return startAvici(); if (tg.kind === 'brz') return lightBrazier(tg.i); if (tg.kind === 'aviLock') return toast('🔒 ' + T('avLock'), 4000); if (tg.kind === 'altar') return openAltar(); if (tg.kind === 'hreb') return openWheel(); if (tg.kind === 'hseal') return toast('🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), 4000);
     if (tg.kind === 'hg') return startHG(tg.i); if (tg.kind === 'hgLock') return toast('🔒 ' + T('hgLocked'), 4000); if (tg.kind === 'hgDoor') return hellEnter();
-    if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else startRift(tg.i);
+    if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else if (tg.kind === 'echo') startEcho(); else startRift(tg.i);
   }
   $('gateBtn').onclick = interact;
   function openTranscend(){ // v2.2 Siêu Thoát
@@ -518,7 +520,7 @@
   const bossName = (B, fi) => `${S.lang === 'vi' ? B.vi : B.en} · ${BOSS_FORMS[fi][S.lang]}`;
   function startBoss(){ const g = S.t;
     if (g >= MAX_TITLE) { // v1.8 GodK Tower
-      const owed = queenOwed(), fl = owed ? QUEEN_FLOOR : towerFloor(g), B = towerBoss(fl), aff = towerAffixes(fl, Date.now()), ids = aff.map(a => a.id), st = Object.assign({}, F.boss(g)), guardian = fl % 10 === 0;
+      const owed = queenOwed(), fl = owed ? QUEEN_FLOOR : towerFloor(g), B = towerBoss(fl), aff = towerAffixes(fl, Net.now()), ids = aff.map(a => a.id), st = Object.assign({}, F.boss(g)), guardian = fl % 10 === 0;
       if (guardian) { st.hp *= 1.3; st.atk *= 1.15; }
       if (fl >= TOWER_NEW_FROM) { st.hp *= TOWER_HELL_M; st.atk *= TOWER_HELL_M; st.def *= TOWER_HELL_M; } // v2.3: talents era
       const tel = !B.queen && towerFloorEl(fl); if (tel) { const m = towerElMult(fl); st.hp *= m; st.atk *= m; st.def *= m; ids.length = 0; } if (B.jail) { st.hp *= B.hpK || JAIL.hpK; st.atk *= B.atkK || JAIL.atkK; } // v2.10.14 // v2.9 elemental floors 126–140
@@ -541,11 +543,11 @@
   const sanctRefOf = sym => sanctNM() ? nmRef(nmTier(S, sym.id) + 1, sym.center) : SANCT_REF[sanctCursed() ? 'cursed' : 'normal'][sym.center ? 1 : 0];
   function sanctState(sym){
     if (sanctNM()) { const k = nmTier(S, sym.id) + 1; if (k > NM_MAX_TIER) return 'done'; if (sym.center && !SYMBOLS.filter(x => !x.center).every(x => nmTier(S, x.id) >= k)) return 'locked';
-      return Date.now() < ((S.sanctCD || {})['nm_' + sym.id] || 0) ? 'cd' : 'ready'; }
+      return Net.now() < ((S.sanctCD || {})['nm_' + sym.id] || 0) ? 'cd' : 'ready'; }
     const cur = sanctCursed(), key = sym.id + (cur ? '_c' : ''), sn = S.sanct || {};
     if (S.best < SANCTUM.unlockTitle) return 'locked';
     if (sym.center && !SYMBOLS.filter(x => !x.center).every(x => sn[x.id + (cur ? '_c' : '')])) return 'locked';
-    if (Date.now() < ((S.sanctCD || {})[key] || 0)) return 'cd'; return sn[key] ? 'done' : 'ready'; }
+    if (Net.now() < ((S.sanctCD || {})[key] || 0)) return 'cd'; return sn[key] ? 'done' : 'ready'; }
   function sanctThreat(sym){ // rough win estimate shown on the pedestal (☠☠☠ … ✓)
     const B = sanctBossOf(sym), b = applyTrait(F.boss(sanctRefOf(sym)), B), p = myStats();
     const m = (p.hp / F.dmg(b.atk, p.def)) / (b.hp / (F.dmg(p.atk, b.def)*1.15)); return m < 0.4 ? 0 : m < 0.75 ? 1 : m < 1.1 ? 2 : 3; }
@@ -589,7 +591,7 @@
       if (B.rot) fight.rot = 1; /* v2.11 Oil Cauldron: the oil changes element */
       if (B.jail === 'judge') fight.jd = { ph: 1 }; } /* v2.11.1 Tower 150: the Demon Emperor and his Karma Mirror */
     if (o.kind === 'sanct') fight.Rt.name = (S.lang === 'vi' ? B.vi : B.en) + (o.nmTier ? ' · ' + ROMAN(o.nmTier) : '');
-    S.bestiary = S.bestiary || {}; const be = S.bestiary[B.id] || (S.bestiary[B.id] = { k: 0 }); be.w = o.tower ? 'tower' : o.kind === 'boss' ? (B.id === 'finalmirror' ? 'final' : 'gate') : o.kind;
+    S.bestiary = S.bestiary || {}; const be = S.bestiary[B.id] || (S.bestiary[B.id] = { k: 0 }); be.w = o.kind === 'echo' && be.w ? be.w : o.tower ? 'tower' : o.kind === 'boss' ? (B.id === 'finalmirror' ? 'final' : 'gate') : o.kind;
     scene = 'fight'; $('hud').classList.add('dim'); $('fightUI').style.display = 'block'; $('fightHelp').style.display = 'block'; sfx.beat();
     Net.sendMe(Object.assign(meNet(), { mv: 0 }), true);
   }
@@ -751,9 +753,9 @@
       if (f.result) { S.hg = S.hg || [0, 0]; S.hg[i] = 1; sfx.title(); toast('☠ ' + T('hgFirst').replace('{n}', f.B[S.lang]) + (S.hg.every(x => x) ? '' : ' ' + T('hgOneLeft')), 6000);
         if (S.hg.every(x => x) && !S.hgOpen) { S.hgOpen = 1; setTimeout(() => { flash('#ff2010', 1); sfx.transform(); bigBanner('🔥', T('hgOpenT'), '#ff5030');
           modal(`<h2 style="color:#ff6040">☠ ${T('hgOpenT')} ☠</h2><p style="white-space:pre-line">${esc(T('hgOpen'))}</p><div class="row"><button class="btn red" data-close>OK</button></div>`); }, 1000); } }
-      else { S.hgcd = S.hgcd || {}; S.hgcd[i] = Date.now() + HELL_GATE.cdLose; }
+      else { S.hgcd = S.hgcd || {}; S.hgcd[i] = Net.now() + HELL_GATE.cdLose; }
       save(); }
-    else if (f.kind === 'xeno') { const i = f.riftI, B = XENO_BOSSES[i]; S.xcd = S.xcd || {}; S.xcd[i] = Date.now() + (f.result ? XENO_CD_WIN : XENO_CD_LOSE);
+    else if (f.kind === 'xeno') { const i = f.riftI, B = XENO_BOSSES[i]; S.xcd = S.xcd || {}; S.xcd[i] = Net.now() + (f.result ? XENO_CD_WIN : XENO_CD_LOSE);
       if (B.at === 'gate') { me.x = XENO.gate[0]; me.y = XENO.gate[1] + 170; } else { const [ax, ay] = xenoAbs(XENO_SPOTS[B.at]); me.x = ax; me.y = ay + 200; }
       if (f.result && (S.xs || 0) === i) { S.xs = i + 1; const rw = xenoRewardText(B.reward); sfx.title(); flash('#40f0ff', 0.8);
         toast('🛸 ' + T('xenoFirst').replace('{n}', B[S.lang]).replace('{r}', rw), 7000);
@@ -763,7 +765,7 @@
       else if (f.result) { const got = F.xpRate(S, true, false, false) * SANCT_XP_SEC; addXP(got); S.xeno = S.xeno || { lv: 0, xp: 0 }; if (S.xeno.lv < XENO_LV_MAX) S.xeno.xp += XENO_REPEAT_PTS; toast('🛸 ' + T('xenoAgain').replace('{x}', fmt(got)), 4500); }
       save(); }
     else if (f.kind === 'sanct' && f.nmTier) { const sym = SYMBOLS.find(x => x.id === f.riftI); me.x = SANCTUM.x + sym.dx*0.6; me.y = SANCTUM.y + sym.dy*0.6 + 90; // v2.0 Nightmare
-      S.sanctCD = S.sanctCD || {}; S.nm = S.nm || {}; S.sanctCD['nm_' + sym.id] = Date.now() + (f.result ? SANCT_CD_WIN : SANCT_CD_LOSE);
+      S.sanctCD = S.sanctCD || {}; S.nm = S.nm || {}; S.sanctCD['nm_' + sym.id] = Net.now() + (f.result ? SANCT_CD_WIN : SANCT_CD_LOSE);
       if (f.result && f.nmTier > nmTier(S, sym.id)) { S.nm[sym.id] = f.nmTier; const pid = Object.keys(PASSIVES).find(k => PASSIVES[k].src === 'sanct:' + sym.id), P = PASSIVES[pid], pn = P[S.lang];
         const msg = f.nmTier === 1 ? T('nmUnlockPas').replace('{n}', P.ico + ' ' + pn) : f.nmTier <= PASSIVE_RANK_MAX ? T('nmRankUp').replace('{n}', P.ico + ' ' + pn).replace('{r}', f.nmTier) : T('nmRankMax').replace('{n}', P.ico + ' ' + pn);
         if (f.nmTier === 1) { S.passives = S.passives || []; if (!S.passives.includes(pid) && S.passives.length < passiveSlots(S)) S.passives.push(pid); }
@@ -772,21 +774,24 @@
         const got = F.xpRate(S, true, false, false) * SANCT_XP_SEC; addXP(got); pushLB(); }
       save(); }
     else if (f.kind === 'sanct') { const sym = SYMBOLS.find(x => x.id === f.riftI), key = f.B.id; me.x = SANCTUM.x + sym.dx*0.6; me.y = SANCTUM.y + sym.dy*0.6 + 90;
-      S.sanctCD = S.sanctCD || {}; S.sanct = S.sanct || {}; S.sanctCD[key] = Date.now() + (f.result ? SANCT_CD_WIN : SANCT_CD_LOSE);
+      S.sanctCD = S.sanctCD || {}; S.sanct = S.sanct || {}; S.sanctCD[key] = Net.now() + (f.result ? SANCT_CD_WIN : SANCT_CD_LOSE);
       if (f.result) { if (!S.sanct[key]) { S.sanct[key] = 1; const pct = Math.round(SANCT_BONUS[f.B.cursed ? 'cursed' : 'normal'][sym.center ? 1 : 0]*100); sfx.title(); toast('⛩ ' + T('sanctFirst').replace('{p}', pct), 6000); }
         else { const got = F.xpRate(S, true, false, false) * SANCT_XP_SEC; addXP(got); toast('⛩ ' + T('sanctAgain').replace('{x}', fmt(got)), 4500); }
         pushLB(); }
       save(); }
-    else if (f.kind === 'mirror') { me.x = MIRROR_GATE.x; me.y = MIRROR_GATE.y + 150; S.mirrorCD = Date.now() + (f.result ? MIRROR_CD_WIN : MIRROR_CD_LOSE);
+    else if (f.kind === 'mirror') { me.x = MIRROR_GATE.x; me.y = MIRROR_GATE.y + 150; S.mirrorCD = Net.now() + (f.result ? MIRROR_CD_WIN : MIRROR_CD_LOSE);
       if (f.result) { S.stats.mirrorWins = (S.stats.mirrorWins || 0) + 1; const got = (S.shards||0) < MAX_SHARDS; if (got) S.shards = (S.shards||0) + 1; toast('🪞 ' + (got ? T('mirrorWin').replace('{p}', Math.round(SHARD_BONUS*100)) : T('mirrorWinMax')), 5000); pushLB(); }
       save(); }
-    else if (f.kind === 'roam') { S.roamCD = S.roamCD || {}; S.roamCD[f.riftI] = Date.now() + (f.result ? ROAM_CD : RIFT_CD_LOSE); me.y += 120;
+    else if (f.kind === 'echo') { echo = null; S.echoT = Net.now() + (f.result ? ECHO.cd*(1 - ECHO.jitter + Math.random()*ECHO.jitter*2) : ECHO.cdLose); /* v2.12 */
+      if (f.result) { const e = echoReward(S, f.echoK || 0.5); S.E += e; S.stats.echoWins = (S.stats.echoWins || 0) + 1; floaters.push({ x: me.x, y: me.y - 90, txt: '+' + fmt(e) + ' ✦', c: '#9fe0ff', life: 2 }); toast('👻 ' + T('echoWin').replace('{e}', fmt(e)) + (f.echoNew ? ' · ' + T('echoNew') : ''), 4500); sfx.lvl(); pushLB(); }
+      save(); }
+    else if (f.kind === 'roam') { S.roamCD = S.roamCD || {}; S.roamCD[f.riftI] = Net.now() + (f.result ? ROAM_CD : RIFT_CD_LOSE); me.y += 120;
       if (f.result) { S.stats.roamWins = (S.stats.roamWins || 0) + 1; const got = F.xpRate(S, true, false, false) * ROAM_XP_SEC; addXP(got);
         const mark = Math.random() < 0.25 && (S.marks||0) < MAX_MARKS; if (mark) S.marks = (S.marks||0) + 1;
         toast('☠ ' + (mark ? T('roamWinMark') : T('roamWin')).replace('{x}', fmt(got)), 4500); sfx.lvl(); pushLB(); }
       save(); }
     else if (f.kind === 'rift') { const [rx, ry, rk] = RIFTS[f.riftI]; me.x = rx; me.y = ry + 160; S.riftCD = S.riftCD || {};
-      S.riftCD[f.riftI] = Date.now() + (f.result ? RIFT_CD_WIN : RIFT_CD_LOSE);
+      S.riftCD[f.riftI] = Net.now() + (f.result ? RIFT_CD_WIN : RIFT_CD_LOSE);
       if (f.result) { S.stats.riftWins = (S.stats.riftWins || 0) + 1; const RK = RIFT_RANKS[rk]; const got = F.xpRate(S, true, false, false) * RK.xpSec; const ups = addXP(got);
         const markGot = (S.marks||0) < MAX_MARKS; if (markGot) S.marks = (S.marks||0) + 1;
         toast('⛩ ' + (markGot ? T('riftWin') : T('riftMaxMarks')).replace('{x}', fmt(got)), 4500); if (ups) sfx.lvl(); pushLB(); }
@@ -798,13 +803,13 @@
   // PvP protocol (v1.3: server time, persistent request card, queue while busy, 60s cooldown after refusal)
   const duels = {}; let pendingOut = null; const inbox = {}; let pendingStart = null;
   function snap(){ const s = myStats(); return { n: S.name, t: S.t, hp: s.hp, atk: s.atk, def: s.def, crit: s.crit, sk: S.sk, as: S.as, pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 }; }
-  const pvpCDLeft = () => Math.max(0, (S.pvpCD || 0) - Date.now());
-  function pvpCooldown(msg){ S.pvpCD = Date.now() + PVP_COOLDOWN; save(); if (msg) toast('⏳ ' + msg, 4000); }
+  const pvpCDLeft = () => Math.max(0, (S.pvpCD || 0) - Net.now());
+  function pvpCooldown(msg){ S.pvpCD = Net.now() + PVP_COOLDOWN; save(); if (msg) toast('⏳ ' + msg, 4000); }
   function challenge(targetId){
     if (pvpCDLeft() > 0) { toast('⏳ ' + T('pvpCooldown').replace('{t}', mmss(pvpCDLeft()))); return; }
     if (pendingOut) { toast('⚔ ' + T('pvpWaiting')); return; }
-    const id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    pendingOut = { id, at: Date.now(), seen: false };
+    const id = 'd' + Net.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    pendingOut = { id, at: Net.now(), seen: false };
     Net.duelCreate(id, { a: S.id, b: targetId, st: 'req', sa: snap() }); toast('⚔ ' + T('pvpWaiting'));
   }
   function renderPvpCard(){
@@ -822,7 +827,7 @@
   }
   function pvpTick(){
     renderPvpCard();
-    if (pendingOut && Date.now() - pendingOut.at > PVP_REQ_TTL + 2000) { const id = pendingOut.id; pendingOut = null; Net.duelRemove(id); pvpCooldown(T('pvpTimeout')); }
+    if (pendingOut && Net.now() - pendingOut.at > PVP_REQ_TTL + 2000) { const id = pendingOut.id; pendingOut = null; Net.duelRemove(id); pvpCooldown(T('pvpTimeout')); }
     if (pendingStart && scene === 'world') { const p = pendingStart; pendingStart = null; if (Net.now() - (p.d.ts || 0) < PVP_REQ_TTL + 60000) startPvP(p.d, p.role); }
   }
   Net.on('duel', (id, d) => {
@@ -849,6 +854,19 @@
   }
 
   // ---------------- Update ----------------
+  let echo = null; const echoFx = {}; /* v2.12 memory echo: { B, x, y, k, ph } — lives only in memory; S.echoT = next spawn time */
+  function echoTick(){ if ((S.best || 0) < ECHO.from || echo || fight || onHell() || onXeno()) return; const now = Net.now(); if (!S.echoT) { S.echoT = now + ECHO.cd*0.5; return; } if (now < S.echoT) return;
+    const pool = echoPool(S); if (!pool.length) return; const fresh = pool.filter(b => !((S.bestiary || {})[b.id] || {}).k); /* never beaten (or never met) first */ const src = fresh.length && Math.random() < ECHO.newBias ? fresh : pool;
+    for (let n = 0; n < 24; n++) { const a = Math.random()*Math.PI*2, d = ECHO.dist[0] + Math.random()*(ECHO.dist[1] - ECHO.dist[0]), x = me.x + Math.cos(a)*d, y = me.y + Math.sin(a)*d;
+      if (Math.abs(x) > R.WORLD - 200 || Math.abs(y) > R.WORLD - 200 || !canStand(x, y) || xenoOn(x, y) || hellOn(x, y, S)) continue;
+      echo = { B: src[Math.floor(Math.random()*src.length)], x, y, x0: x, y0: y, k: ECHO.kMin + Math.random()*(ECHO.kMax - ECHO.kMin), ph: Math.random()*6 }; return; } }
+  let dailyShown = '', dailyT_ = 0;
+  function dailyCheck(){ const day = new Date(Net.now()).toDateString(); if (S.dailyD === day || dailyShown === day || fight || scene !== 'world' || $('modal').style.display === 'flex') return; dailyShown = day; /* shown once per day per session (closing it keeps it for the next visit) */ const e = dailyReward(S);
+    modal(`<h2>${T('dailyT')}</h2><p style="font-size:22px;color:#ffd76a"><b>+${fmt(e)}</b> ✦</p><div class="row"><button class="btn gold" id="dailyBtn">${T('dailyGet')}</button></div>`);
+    $('dailyBtn').onclick = () => { if (S.dailyD !== day) { S.dailyD = day; S.E += e; save(); pushLB(); sfx.lvl(); flash('#ffd76a', 0.5); toast(T('dailyGot').replace('{e}', fmt(e)), 3500); } closeModal(); }; }
+  function startEcho(){ const B0 = echo.B, B = B0.intro ? B0 : Object.assign({}, B0, { intro: { en: ['…'], vi: ['…'] } }), m = myStats(), k = echo.k;
+    const st = { hp: m.hp*k*ECHO.hpK, atk: m.atk*k*ECHO.atkK, def: m.def*k, crit: Math.min(0.5, (m.crit || 0)*k) };
+    beginBossFight({ kind: 'echo', i: 0, g: S.t, B, st, form: Math.min(8, 1 + Math.round(k*7)), jump: 1 }); fight.echoK = k; fight.echoNew = !(S.bestiary || {})[B.id] || !S.bestiary[B.id].k; }
   let saveT = 0, lbT = 0, announcedEv = -1; const roamFx = {}; const mirrorCh = { fx: {}, seed: 9 };
   // ---------------- v2.1 Hư Tinh Đảo ----------------
   const onXeno = () => S.xenoOpen && xenoOn(me.x, me.y);
@@ -868,7 +886,7 @@
   let xevMsgW = -1;
   function xevGive(e){ e = Math.min(e, XENO_EV.cap - S.E - (S.Ef || 0)); if (e > 0) S.Ef = (S.Ef || 0) + e; if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } }
   function xenoEvTick(dt){ // v2.10.13 Mưa Sao Hư Tinh
-    const ev = xenoEventAt(Date.now()); if (!ev.active) return; const st = xenoEvState(S), rate = Math.max(transEff(S), XENO_EV.base);
+    const ev = xenoEventAt(Net.now()); if (!ev.active) return; const st = xenoEvState(S), rate = Math.max(transEff(S), XENO_EV.base);
     const say = () => { if (xevMsgW !== ev.w) { xevMsgW = ev.w; toast('✦ ' + T(st === 'strong' ? 'xevStrong' : 'xevWeak'), 4500); } };
     if (xenoInCrater(me.x, me.y)) { if (st === 'ok') xevGive(rate*(S.trans ? XENO_EV.mult - 1 : XENO_EV.mult)/3600*dt*(me.moving ? 1 : TRANS.stand)); else say(); }
     if (!S.xMet || S.xMet.w !== ev.w) S.xMet = { w: ev.w, got: [] };
@@ -881,7 +899,7 @@
   const inPlaza = (x, y) => { for (let i = 0; i < HELL.halls; i++) if (Math.hypot(x - hellMidX(hallY(i)), (y - hallY(i))*1.3) < HELL.plaza + 40) return true; return y < HELL.y0 + 420; }; // safe zones: halls + Nại Hà bridge
   let encT = 0; const petPos = { x: 0, y: 0 }, petSt = { v: 0, face: 1, ph: 0 }, PET_FLY = new Set(['p_phoenix', 'p_thawk', 'p_eagle', 'p_bat', 'p_koi']);
   let ghostT = 0, ghostGone = null; // v2.10.10 easter egg
-  function ghostTick(dt){ const g = ghostSpot(S, Date.now()); if (!g || S.ghostW === g.w) { ghostT = 0; return; }
+  function ghostTick(dt){ const g = ghostSpot(S, Net.now()); if (!g || S.ghostW === g.w) { ghostT = 0; return; }
     if (Math.hypot(me.x - g.x, me.y - g.y) > GHOST.near) { ghostT = Math.max(0, ghostT - dt); return; }
     ghostT += dt; if (ghostT < GHOST.talk) return;
     ghostT = 0; S.ghostW = g.w; ghostGone = { x: g.x, y: g.y, t: performance.now() }; const first = !S.ghostN; S.ghostN = (S.ghostN || 0) + 1; save();
@@ -889,10 +907,10 @@
   function hellTick(dt){
     const el = $('hEnc'), on = scene === 'world' && onHell(); if (el.style.display !== (on ? 'block' : 'none')) el.style.display = on ? 'block' : 'none';
     if (!on) return; ghostTick(dt); const H = hellS(), safe = inPlaza(me.x, me.y);
-    const ev = hellEventAt(Date.now()), em = ev.active ? HELL_EV.mult : 1; // v2.10.4 Huyết Nguyệt: ×5 encounter speed
+    const ev = hellEventAt(Net.now()), em = ev.active ? HELL_EV.mult : 1; // v2.10.4 Huyết Nguyệt: ×5 encounter speed
     if (!safe) H.enc = Math.min(100, H.enc + (me.moving ? ENC.move : ENC.idle)*em*dt);
     encT += dt; if (encT >= 1) { encT = 0; if (!safe && (H.enc >= 100 || Math.random() < Math.pow(H.enc/100, ENC.pow)*ENC.k)) { H.enc = 0; startHellMob(); } }
-    const w = Math.round(H.enc), html = `⚠ ${T('enc')} <span class="encBar"><i style="width:${w}%"></i></span> ${w}% · ✨ ${fmt(H.dust)}` + (ev.active ? ` · <b style="color:#ff6050">🌕 ${T('hellEv')} ×${HELL_EV.mult} ${mmss(ev.endsAt - Date.now())}</b>` : ` · <small>🌕 ${T('hellEv')} ${mmss(ev.nextAt - Date.now())}</small>`); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+    const w = Math.round(H.enc), html = `⚠ ${T('enc')} <span class="encBar"><i style="width:${w}%"></i></span> ${w}% · ✨ ${fmt(H.dust)}` + (ev.active ? ` · <b style="color:#ff6050">🌕 ${T('hellEv')} ×${HELL_EV.mult} ${mmss(ev.endsAt - Net.now())}</b>` : ` · <small>🌕 ${T('hellEv')} ${mmss(ev.nextAt - Net.now())}</small>`); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
   function hellEnter(){ const H0 = hellS(); if ((H0.cl || 0) > 0 && !hellEnter._pick) { // v2.10.4 waypoints: start at the bridge or any conquered Hall
       let b = `<button class="btn" data-wp="-1">🌉 ${T('wpBridge')}</button>`; for (let i = 0; i < Math.min(H0.cl, HELL.open); i++) b += `<button class="btn" data-wp="${i}">🔥 ${HALLS[i][S.lang]}</button>`;
       modal(`<h2>🔥 ${T('hellName')}</h2><p>${T('wpPick')}</p><div class="row" style="flex-wrap:wrap;gap:6px">${b}</div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
@@ -949,7 +967,7 @@
     document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const o = H.pets[b.dataset.up]; let n = +b.dataset.n; while (n-- > 0 && o.lv < cap && H.dust >= PET_NEED(o.lv)) { H.dust -= PET_NEED(o.lv); o.lv++; } sfx.lvl(); save(); Net.sendMe(meNet(), true); openPets(); });
     const t0 = performance.now(); const anim = () => { const cvs = document.querySelectorAll('.petCv'); if (!cvs.length) return; cvs.forEach(c => { const x = c.getContext('2d'), o = H.pets[c.dataset.id]; x.clearRect(0, 0, 96, 80); R.pet(x, c.dataset.id, 48, 72, 70, (performance.now() - t0)/1000, o.lv); }); requestAnimationFrame(anim); }; anim(); }
   function xenoTargetIdx(where){ const xs = S.xs || 0; if (where === 'gate') return xs === 0 ? 0 : -1; if (where === 'spire') return xs >= 5 ? 5 : -2; return Math.max(1, Math.min(xs, 4)); }
-  const xenoReady = i => Date.now() >= ((S.xcd || {})[i] || 0);
+  const xenoReady = i => Net.now() >= ((S.xcd || {})[i] || 0);
   function xenoRewardText(r){ if (r === 'open') return T('xenoOpen'); if (r === 'slot') return '✦ ' + T('xenoSlot'); if (r === 'aura') return '🎭 ' + byId(AURA_SKINS, 'xenoaura')[S.lang] + ' · ' + byId(NICKS, 'visitor')[S.lang];
     const P = PASSIVES[r]; return P ? T('nmUnlockPas').replace('{n}', P.ico + ' ' + P[S.lang]) : ''; }
   function startHG(i){ // v2.5 Ghost Gate guardian — as hard as the Empress, scaled to the player's floor
@@ -968,6 +986,8 @@
     return Math.hypot(x - SANCTUM.x, y - SANCTUM.y) <= SANCTUM.radius;
   }
   function updateWorld(dt){
+    if ((dailyT_ += dt) > 60) { dailyT_ = 0; dailyCheck(); } /* new day while playing */
+    echoTick(); if (echo) { echo.ph += dt; echo.x = echo.x0 + Math.sin(echo.ph*0.4)*60; echo.y = echo.y0 + Math.cos(echo.ph*0.3)*30; } /* v2.12 */
     let dx = 0, dy = 0;
     if (keys['w'] || keys['arrowup']) dy -= 1; if (keys['s'] || keys['arrowdown']) dy += 1;
     if (keys['a'] || keys['arrowleft']) dx -= 1; if (keys['d'] || keys['arrowright']) dx += 1;
@@ -982,10 +1002,10 @@
     WELLS.forEach(([x, y], i) => { if (!S.wells.includes(i) && Math.hypot(me.x - x, me.y - y) < 80) { S.wells.push(i); save(); sfx.find(); toast('💧 ' + T('wellFound')); } });
     STELAE.forEach(([x, y], i) => { if (!S.stelae.includes(i) && Math.hypot(me.x - x, me.y - y) < 60) { S.stelae.push(i); save(); sfx.find(); toast(`🗿 ${T('stoneFound')}<br><i>${esc(STELAE_LORE[i][S.lang])}</i>`, 7000); } });
     // v1.1 event gate + rift discovery
-    const ev = eventAt(Date.now());
+    const ev = eventAt(Net.now());
     if (ev.active && S.buffEv !== ev.idx) {
       if (announcedEv !== ev.idx) { announcedEv = ev.idx; sfx.find(); toast('✨ ' + esc(T('eventSpawn').replace('{n}', ev.type[S.lang])), 6000); }
-      if (Math.hypot(me.x - ev.x, me.y - ev.y) < 95) { S.buffEv = ev.idx; S.stats.events = (S.stats.events || 0) + 1; S.buffUntil = Date.now() + ev.type.min*60000; if (ev.type.resetRifts) { S.riftCD = {}; setTimeout(()=>toast('🩸 ' + T('riftsReset')), 1500); }
+      if (Math.hypot(me.x - ev.x, me.y - ev.y) < 95) { S.buffEv = ev.idx; S.stats.events = (S.stats.events || 0) + 1; S.buffUntil = Net.now() + ev.type.min*60000; if (ev.type.resetRifts) { S.riftCD = {}; setTimeout(()=>toast('🩸 ' + T('riftsReset')), 1500); }
         save(); sfx.event(); flash(`hsl(${ev.type.h},100%,70%)`, 0.9); bigBanner(ev.type[S.lang], '×5', `hsl(${ev.type.h},100%,70%)`, '', T('eventGot').replace('{m}', ev.type.min)); }
     }
     if (!S.sanctSeen && Math.hypot(me.x - SANCTUM.gate[0], me.y - SANCTUM.gate[1]) < 700) { S.sanctSeen = 1; save(); }
@@ -1006,7 +1026,7 @@
       o.moving = !!o.mv; o.face = o.f; if (o.moving) o.phase = (o.phase||0) + dt*11; }
     Net.sendMe(meNet());
     if (S.trans && transEff(S) > 0) { S.Ef = (S.Ef || 0) + transEff(S)*(buffOn() ? EVENT_ESS : 1)/3600*dt*(me.moving ? 1 : TRANS.stand); /* v2.10.19: ×3 during the Map-1 ×5 aura buff */ if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } } // v2.2 Essence flows with aura
-    { const k = me.moving ? 1 : TRANS.stand, ev = onXeno() && xenoInCrater(me.x, me.y) && xenoEventAt(Date.now()).active && xenoEvState(S) === 'ok' ? Math.max(transEff(S), XENO_EV.base)*(S.trans ? XENO_EV.mult - 1 : XENO_EV.mult) : 0; // v2.10.13: show the boosted flow during Mưa Sao Hư Tinh
+    { const k = me.moving ? 1 : TRANS.stand, ev = onXeno() && xenoInCrater(me.x, me.y) && xenoEventAt(Net.now()).active && xenoEvState(S) === 'ok' ? Math.max(transEff(S), XENO_EV.base)*(S.trans ? XENO_EV.mult - 1 : XENO_EV.mult) : 0; // v2.10.13: show the boosted flow during Mưa Sao Hư Tinh
       const rate = (S.trans ? transEff(S)*(buffOn() ? EVENT_ESS : 1) : 0) + ev, el = $('hTrans'), txt = S.trans || ev ? T('transHud').replace('{x}', fmt(rate*k)) + (ev ? ' ✦' : '') + ` · 💠 ${fmt(S.E)}` : ''; if (el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? 'block' : 'none'; } }
     { const [ax, ay] = xenoAbs(XENO_SPOTS.core), show = !S.trans && onXeno() && Math.hypot(me.x - ax, me.y - ay) < 420, b = $('transBtn'); if (b.style.display !== (show ? 'block' : 'none')) { b.style.display = show ? 'block' : 'none'; b.textContent = T('transDo'); } }
     S.playSec += dt; saveT += dt; lbT += dt;
@@ -1028,8 +1048,14 @@
     for (const d of DECOR) if (vis(d.x, d.y)) list.push({ y: d.y, f: () => { const [sx, sy] = w2s(d.x, d.y); R.decor(ctx, d, sx, sy, cam.z, time); } });
     STELAE.forEach(([x, y], i) => { if (vis(x, y)) list.push({ y, f: () => { const [sx, sy] = w2s(x, y); R.stele(ctx, sx, sy, cam.z, time, S.stelae.includes(i), Math.hypot(me.x - x, me.y - y) < 200); } }); });
     RIFTS.forEach(([x, y, rk], i) => { if (vis(x, y, 300)) list.push({ y, f: () => { const [sx, sy] = w2s(x, y); const rd = riftReady(i);
-      R.rift(ctx, sx, sy, cam.z, time, rk, rd, `⛩ ${T('riftGate')} · ${RIFT_RANKS[rk][S.lang]}`, rd ? '' : T('riftCD').replace('{t}', mmss(S.riftCD[i] - Date.now()))); } }); });
-    { const pool = unlockedBosses(S.t), now = Date.now(); for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now < ((S.roamCD || {})[i] || 0) || !vis(r.x, r.y, 300)) continue;
+      R.rift(ctx, sx, sy, cam.z, time, rk, rd, `⛩ ${T('riftGate')} · ${RIFT_RANKS[rk][S.lang]}`, rd ? '' : T('riftCD').replace('{t}', mmss(S.riftCD[i] - Net.now()))); } }); });
+    if (echo && vis(echo.x, echo.y, 300)) list.push({ y: echo.y, f: () => { const [sx, sy] = w2s(echo.x, echo.y), sz = 115*cam.z, E_ = echo, known = !!(S.bestiary || {})[E_.B.id]; /* v2.12 memory echo: a faded, flickering ghost */
+      ctx.save(); const gl = ctx.createRadialGradient(sx, sy, 0, sx, sy, sz*0.9); gl.addColorStop(0, 'rgba(120,210,255,0.35)'); gl.addColorStop(1, 'rgba(120,210,255,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(sx, sy, sz*0.9, sz*0.3, 0, 0, Math.PI*2); ctx.fill(); ctx.restore();
+      ctx.save(); ctx.globalAlpha = 0.58 + 0.12*Math.sin(time*3 + E_.ph) + (Math.random() < 0.03 ? -0.3 : 0); ctx.filter = 'grayscale(0.6) hue-rotate(180deg) brightness(1.2)';
+      ctx.translate(sx, sy - Math.sin(time*1.4)*6*cam.z); if (Math.cos(E_.ph*0.4) < 0) ctx.scale(-1, 1); R.boss(ctx, E_.B.id, 0, 0, sz, time, { hue: E_.B.hue || 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: echoFx }); ctx.restore();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let n = 0; n < 8; n++) { const t2 = (time*0.5 + n/8) % 1; ctx.fillStyle = `rgba(150,220,255,${0.5*(1 - t2)})`; ctx.beginPath(); ctx.arc(sx + Math.sin(n*2.1 + time)*sz*0.5, sy - t2*sz*1.3, 2.5*cam.z, 0, Math.PI*2); ctx.fill(); } ctx.restore();
+      ctx.textAlign = 'center'; ctx.font = `700 ${Math.max(10, 12*cam.z)}px ${FONT}`; ctx.fillStyle = '#9fe0ff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText(`👻 ${known ? (S.lang === 'vi' ? E_.B.vi : E_.B.en) : '???'}`, sx, sy - sz*1.3 - 8); ctx.shadowBlur = 0; } });
+    { const pool = unlockedBosses(S.t), now = Net.now(); for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now < ((S.roamCD || {})[i] || 0) || !vis(r.x, r.y, 300)) continue;
       list.push({ y: r.y, f: () => { const [sx, sy] = w2s(r.x, r.y); const sz = 120*cam.z; const fi = Math.min(8, 1 + Math.floor(tierOf(S.t)*0.8));
         ctx.save(); ctx.globalAlpha = 0.92; R.bossAura(ctx, sx, sy, sz, time + i, fi, 0); ctx.translate(sx, sy); if (r.face < 0) ctx.scale(-1, 1);
         R.boss(ctx, r.B.id, 0, 0, sz, time + i*3, { hue: r.B.hue, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: (roamFx[i] = roamFx[i] || {}) }); ctx.restore();
@@ -1040,16 +1066,16 @@
       if (xo && nearIsle) list.push({ y: -1e9 - 3, f: () => R.xenoBackdrop(ctx, w2s, cam.z, XENO.x, XENO.y, time, W, H) });
       if (xo && vis(XENO.x, (gy + XENO.y)/2, 3000)) list.push({ y: -1e9 - 2, f: () => R.xenoBridge(ctx, w2s, cam.z, XENO.x, -R.WORLD + 100, XENO.y + 1640, XENO.road, time) });
       if (xo && nearIsle) list.push({ y: -1e9 - 1, f: () => R.xenoIsland(ctx, w2s, cam.z, XENO.x, XENO.y, time) });
-      if (xo && nearIsle) { const ev = xenoEventAt(Date.now()); if (ev.active) { // v2.10.13 Mưa Sao Hư Tinh
+      if (xo && nearIsle) { const ev = xenoEventAt(Net.now()); if (ev.active) { // v2.10.13 Mưa Sao Hư Tinh
         list.push({ y: 1e9, f: () => R.xenoMeteorSky(ctx, W, H, time) });
         xenoMeteors(ev.w).forEach((m, i) => { if (ev.t < m.d || !vis(m.x, m.y, 200)) return; const got = S.xMet && S.xMet.w === ev.w && S.xMet.got.includes(i);
           list.push({ y: m.y, f: () => { const [sx, sy] = w2s(m.x, m.y); R.xenoCrystal(ctx, sx, sy, cam.z, time + i, got, Math.min(1, (ev.t - m.d)/1.5)); } }); }); } }
       if (vis(gx, gy, 500)) list.push({ y: gy, f: () => { const [sx, sy] = w2s(gx, gy), st = S.best < MAX_TITLE ? 'locked' : xo ? 'open' : 'ready';
-        R.xenoGate(ctx, sx, sy, cam.z, time, st, st === 'locked' ? '🛸 ???' : '🛸 ' + (xo ? T('xeno') : T('xenoGate') + ' · ' + XENO_BOSSES[0][S.lang] + (xenoReady(0) ? '' : ' · ' + T('sanctCD').replace('{t}', mmss(S.xcd[0] - Date.now()))))); } });
+        R.xenoGate(ctx, sx, sy, cam.z, time, st, st === 'locked' ? '🛸 ???' : '🛸 ' + (xo ? T('xeno') : T('xenoGate') + ' · ' + XENO_BOSSES[0][S.lang] + (xenoReady(0) ? '' : ' · ' + T('sanctCD').replace('{t}', mmss(S.xcd[0] - Net.now()))))); } });
       if (xo) for (const w of ['core', 'spire']) { const [ax, ay] = xenoAbs(XENO_SPOTS[w]); if (!vis(ax, ay, 500)) continue;
         list.push({ y: ay, f: () => { const [sx, sy] = w2s(ax, ay), i = xenoTargetIdx(w), xs = S.xs || 0, B = i >= 0 ? XENO_BOSSES[i] : null;
           const st = !B ? 'locked' : !xenoReady(i) ? 'cd' : xs > i ? 'done' : 'ready';
-          const sub = !B ? T('xenoSpireLocked') : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.xcd[i] - Date.now())) : `${B[S.lang]} · ${B.aff.map(id => (XAFFIXES.find(a => a.id === id) || AFFIXES.find(a => a.id === id) || {}).ico || '').join('')}${xs > i ? ' ✔' : ''}`;
+          const sub = !B ? T('xenoSpireLocked') : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.xcd[i] - Net.now())) : `${B[S.lang]} · ${B.aff.map(id => (XAFFIXES.find(a => a.id === id) || AFFIXES.find(a => a.id === id) || {}).ico || '').join('')}${xs > i ? ' ✔' : ''}`;
           R.xenoSpot(ctx, sx, sy, cam.z, time, w, st, '🛸 ' + T(w === 'core' ? 'xenoCore' : 'xenoSpire'), sub); } }); } }
     { const open = S.best >= SANCTUM.unlockTitle, road = !!S.sanctOpen, cur = sanctNM() ? 2 : sanctCursed(), [gx, gy] = SANCTUM.gate;
       if (road && vis((gx + SANCTUM.x)/2, gy, 1800)) list.push({ y: -1e9, f: () => { R.sanctumRoad(ctx, w2s, cam.z, gx, SANCTUM.x - SANCTUM.radius + 60, gy, time); } });
@@ -1057,12 +1083,12 @@
       if (vis(gx, gy, 300)) list.push({ y: gy, f: () => { const [sx, sy] = w2s(gx, gy); R.sanctumGate(ctx, sx, sy, cam.z, time, open, open ? `⛩ ${T('sanctum')}` : '⛩ ???'); } });
       for (const sym of SYMBOLS) { const x = SANCTUM.x + sym.dx, y = SANCTUM.y + sym.dy; if (!road || !vis(x, y, 300)) continue;
         list.push({ y, f: () => { const [sx, sy] = w2s(x, y), st = sanctState(sym), B = sanctBossOf(sym), key = cur === 2 ? 'nm_' + sym.id : B.id, nk = nmTier(S, sym.id) + 1;
-          const sub = cur === 2 && st === 'done' ? '✓ ' + T('nmAllClear') + ' · ' + T('nmTier').replace('{n}', ROMAN(NM_MAX_TIER)) : cur === 2 && st === 'locked' ? T('nmDragonLocked').replace('{n}', ROMAN(nk)) : st === 'locked' ? (S.best < SANCTUM.unlockTitle ? T('sanctLocked') : T('sanctDragonLocked')) : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.sanctCD[key] - Date.now())) : (cur === 2 ? '👁 ' + T('nmTier').replace('{n}', ROMAN(nk)) + ' · ' : '') + (B.trait ? TRAITS[B.trait].ico + ' ' + TRAITS[B.trait][S.lang] + ' · ' : '') + ['☠☠☠', '☠☠', '☠', '✓'][sanctThreat(sym)] + ' ' + T('threat')[sanctThreat(sym)];
+          const sub = cur === 2 && st === 'done' ? '✓ ' + T('nmAllClear') + ' · ' + T('nmTier').replace('{n}', ROMAN(NM_MAX_TIER)) : cur === 2 && st === 'locked' ? T('nmDragonLocked').replace('{n}', ROMAN(nk)) : st === 'locked' ? (S.best < SANCTUM.unlockTitle ? T('sanctLocked') : T('sanctDragonLocked')) : st === 'cd' ? T('sanctCD').replace('{t}', mmss(S.sanctCD[key] - Net.now())) : (cur === 2 ? '👁 ' + T('nmTier').replace('{n}', ROMAN(nk)) + ' · ' : '') + (B.trait ? TRAITS[B.trait].ico + ' ' + TRAITS[B.trait][S.lang] + ' · ' : '') + ['☠☠☠', '☠☠', '☠', '✓'][sanctThreat(sym)] + ' ' + T('threat')[sanctThreat(sym)];
           R.sanctumPedestal(ctx, sx, sy, cam.z, time, sym.id, st === 'cd' && cur !== 2 && S.sanct[key] ? 'done' : st, B[S.lang], sub, cur); } }); } }
     if (S.hgOpen && cam.y > HELL.y0 - 900) { const lim = hellLimitY(S), H_ = hellS(); // v2.7 Map 3 · Địa Ngục
       list.push({ y: -1e9 - 5, f: () => R.hellBackdrop(ctx, w2s, cam.z, cam.y, time, W, H, lim) });
       { const vt = cam.y - H/cam.z/R.SQ*0.7, vb = cam.y + H/cam.z/R.SQ*0.7; for (let s = 0; s <= HELL.halls; s++) { const m = mazeOf(s); if (m.top > lim || m.bot < vt || m.top > vb) continue; list.push({ y: -1e9 - 4, f: () => R.hellMaze(ctx, w2s, cam.z, m, time, vt, Math.min(vb, lim)) }); } } // v2.10.4 mazes
-      { const g = ghostSpot(S, Date.now()); // v2.10.10 the ghost of AlleriaS
+      { const g = ghostSpot(S, Net.now()); // v2.10.10 the ghost of AlleriaS
         if (g && S.ghostW !== g.w && vis(g.x, g.y, 300)) { const near = Math.hypot(me.x - g.x, me.y - g.y) < GHOST.near, L = GHOST_LINES[S.lang], line = near ? L[Math.floor(time/3.2) % L.length] : '';
           list.push({ y: g.y, f: () => { const [sx, sy] = w2s(g.x, g.y); R.allerGhost(ctx, sx, sy, cam.z, time, GHOST.name, line, 1); } }); }
         if (ghostGone && performance.now() - ghostGone.t < 2500) { const gg = ghostGone, k = 1 - (performance.now() - gg.t)/2500; list.push({ y: gg.y, f: () => { const [sx, sy] = w2s(gg.x, gg.y - (1 - k)*120); R.allerGhost(ctx, sx, sy, cam.z, time, GHOST.name, '', k); } }); } }
@@ -1087,11 +1113,11 @@
       hg.guards.forEach((q, i) => { if (hgDown(i)) return; const B = q.B(), x = hg.x + q.dx, y = hg.y + q.dy; list.push({ y, f: () => { const [sx, sy] = w2s(x, y), sz = 135*cam.z;
         R.skullAura(ctx, sx, sy, sz, time + i*1.7, i ? 130 : 0); ctx.save(); ctx.translate(sx, sy); if (q.dx > 0) ctx.scale(-1, 1);
         R.boss(ctx, B.id, 0, 0, sz, time + i*3, { hue: B.hue, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();
-        const cd = ((S.hgcd || {})[i] || 0) - Date.now(); ctx.textAlign = 'center'; ctx.font = `700 ${Math.max(10, 12*cam.z)}px ${FONT}`; ctx.fillStyle = '#ff8070'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
+        const cd = ((S.hgcd || {})[i] || 0) - Net.now(); ctx.textAlign = 'center'; ctx.font = `700 ${Math.max(10, 12*cam.z)}px ${FONT}`; ctx.fillStyle = '#ff8070'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
         ctx.fillText(`☠ ${B[S.lang]}${cd > 0 ? ' · ' + mmss(cd) : ''}`, sx, sy + 26*cam.z); ctx.shadowBlur = 0; } }); }); }
-    if (vis(MIRROR_GATE.x, MIRROR_GATE.y, 300)) list.push({ y: MIRROR_GATE.y, f: () => { const [sx, sy] = w2s(MIRROR_GATE.x, MIRROR_GATE.y); const rd = Date.now() >= (S.mirrorCD || 0);
-      R.mirrorGate(ctx, sx, sy, cam.z, time, rd, `🪞 ${T('mirrorGate')}`, rd ? T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : T('mirrorCD').replace('{t}', mmss(S.mirrorCD - Date.now())), mirrorCh); } });
-    const evw = eventAt(Date.now()); if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
+    if (vis(MIRROR_GATE.x, MIRROR_GATE.y, 300)) list.push({ y: MIRROR_GATE.y, f: () => { const [sx, sy] = w2s(MIRROR_GATE.x, MIRROR_GATE.y); const rd = Net.now() >= (S.mirrorCD || 0);
+      R.mirrorGate(ctx, sx, sy, cam.z, time, rd, `🪞 ${T('mirrorGate')}`, rd ? T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : T('mirrorCD').replace('{t}', mmss(S.mirrorCD - Net.now())), mirrorCh); } });
+    const evw = eventAt(Net.now()); if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
     if (vis(GATE.x, GATE.y, 500)) list.push({ y: GATE.y, f: () => { const [sx, sy] = w2s(GATE.x, GATE.y); R.gate(ctx, sx, sy, cam.z, time, capped()); } });
     for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || !o.pt || !petsUnlocked()) continue; /* no pet spoilers before you own one */ const px = o.x - (o.f || 1)*70, py = o.y + 6; list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.petField(ctx, o.pt, sx, sy, 58*cam.z, time + 2, o.pl); } }); } // v2.7 pets
     { const pid = (S.hell || {}).pet; if (pid) { /* v2.11.15 pet follows: keeps a little distance, walks/hops when moving, breathes when idle, faces where it goes (faces you when idle) */
@@ -1141,11 +1167,11 @@
     S.stelae.forEach(i => { const [a, b] = p(...STELAE[i]); mctx.fillStyle = '#ca6'; mctx.fillRect(a - 1.5, b - 1.5, 3, 3); });
     if (S.sanctSeen) { const [a, b] = p(SANCTUM.gate[0], SANCTUM.gate[1]); mctx.fillStyle = sanctCursed() ? '#ff2a60' : '#ffd040'; mctx.font = 'bold 10px serif'; mctx.textAlign = 'center'; mctx.fillText('⛩', a, b + 4); }
     if (S.best >= MAX_TITLE) { const [a, b] = p(HELL_GATE.x, HELL_GATE.y); mctx.fillStyle = S.hgOpen ? '#ff3020' : '#a02020'; mctx.font = '9px sans-serif'; mctx.textAlign = 'center'; mctx.fillText('☠', a, b + 3); }
-    { const [a, b] = p(MIRROR_GATE.x, MIRROR_GATE.y); mctx.fillStyle = Date.now() >= (S.mirrorCD || 0) ? '#ff6a80' : '#555'; mctx.beginPath(); mctx.ellipse(a, b, 2.5, 4, 0, 0, 7); mctx.fill(); }
+    { const [a, b] = p(MIRROR_GATE.x, MIRROR_GATE.y); mctx.fillStyle = Net.now() >= (S.mirrorCD || 0) ? '#ff6a80' : '#555'; mctx.beginPath(); mctx.ellipse(a, b, 2.5, 4, 0, 0, 7); mctx.fill(); }
     (S.riftSeen || []).forEach(i => { const [a, b] = p(RIFTS[i][0], RIFTS[i][1]); mctx.fillStyle = riftReady(i) ? RIFT_RANKS[RIFTS[i][2]].c : '#555'; mctx.save(); mctx.translate(a, b); mctx.rotate(Math.PI/4); mctx.fillRect(-3, -3, 6, 6); mctx.restore(); });
-    { const pool = unlockedBosses(S.t), now = Date.now(); for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now < ((S.roamCD || {})[i] || 0) || Math.hypot(r.x - me.x, r.y - me.y) > 1400) continue;
+    { const pool = unlockedBosses(S.t), now = Net.now(); for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now < ((S.roamCD || {})[i] || 0) || Math.hypot(r.x - me.x, r.y - me.y) > 1400) continue;
       const [a, b] = p(r.x, r.y); mctx.fillStyle = '#b060ff'; mctx.font = '9px sans-serif'; mctx.textAlign = 'center'; mctx.fillText('☠', a, b + 3); } }
-    const ev = eventAt(Date.now()); if (ev.active && S.buffEv !== ev.idx) { const [a, b] = p(ev.x, ev.y); mctx.fillStyle = `hsl(${ev.type.h},100%,65%)`; mctx.beginPath(); mctx.arc(a, b, 4 + Math.sin(time*6)*1.5, 0, 7); mctx.fill(); }
+    const ev = eventAt(Net.now()); if (ev.active && S.buffEv !== ev.idx) { const [a, b] = p(ev.x, ev.y); mctx.fillStyle = `hsl(${ev.type.h},100%,65%)`; mctx.beginPath(); mctx.arc(a, b, 4 + Math.sin(time*6)*1.5, 0, 7); mctx.fill(); }
     for (const id in others) { const [a, b] = p(others[id].x, others[id].y); mctx.fillStyle = titleColor(others[id].t); mctx.fillRect(a - 2, b - 2, 4, 4); }
     [x, y] = p(me.x, me.y); mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.arc(x, y, 3.5, 0, 7); mctx.fill();
     mctx.strokeStyle = 'rgba(255,255,255,0.2)'; mctx.strokeRect(0.5, 0.5, s - 1, s - 1);
@@ -1279,7 +1305,7 @@
     // bars
     const bar = (x, y, w, hp, max, name, t, isBoss) => { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, y, w, 14); ctx.fillStyle = isBoss ? '#a00' : '#3c3'; ctx.fillRect(x, y, w*Math.max(0, hp/max), 14);
       ctx.strokeStyle = '#000'; ctx.strokeRect(x, y, w, 14);
-      const lab = isBoss ? (f.kind === 'rift' ? '⛩ ' + RIFT_RANKS[RIFTS[f.riftI][2]][S.lang] : f.kind === 'roam' ? '☠ ' + T('roamName') : f.kind === 'mirror' ? '🪞 ' + T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : '') : tn(t);
+      const lab = isBoss ? (f.kind === 'rift' ? '⛩ ' + RIFT_RANKS[RIFTS[f.riftI][2]][S.lang] : f.kind === 'roam' ? '☠ ' + T('roamName') : f.kind === 'echo' ? '👻 ' + T('echoName') : f.kind === 'mirror' ? '🪞 ' + T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : '') : tn(t);
       /* v2.11.2 long names: shrink 13 → 11 px; still too long → drop the trailing " · form" parts (the banner shows them); then shrink to 9 px and add an ellipsis.
          The name always keeps at least 55 % of the bar; the label on the right (title / rank) shrinks or gets cut instead. */
       const fit = (str, room, f0, f1, bold) => { let fs = f0; const fo = () => ctx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`; fo(); while (fs > f1 && ctx.measureText(str).width > room) { fs--; fo(); }

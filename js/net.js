@@ -6,6 +6,10 @@ const Net = (() => {
   const cbs = { players: ()=>{}, duel: ()=>{}, lb: ()=>{} };
   let players = {}; // id -> data
   let timeOff = 0; // server clock offset (Firebase) — fixes PvP requests on devices with wrong clocks
+  // v2.12.2 anti clock-change: time = last server-anchored moment + monotonic performance.now() since then.
+  // Changing the device clock mid-session no longer moves game time; the anchor is refreshed whenever Firebase sends a new offset.
+  let anc = { t: Date.now(), p: performance.now() };
+  const reAnchor = () => { anc = { t: Date.now() + timeOff, p: performance.now() }; };
   let refs = [];
   let bc = null, localTimer = null;
 
@@ -19,7 +23,7 @@ const Net = (() => {
         await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
         await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
         firebase.initializeApp(cfg); db = firebase.database(); mode = 'firebase';
-        db.ref('.info/serverTimeOffset').on('value', s => { timeOff = s.val() || 0; });
+        db.ref('.info/serverTimeOffset').on('value', s => { timeOff = s.val() || 0; reAnchor(); });
         // global leaderboard listener
         db.ref(`${ROOT}/lb`).orderByChild('s').limitToLast(50).on('value', snap => {
           const arr = []; snap.forEach(c => { arr.push(Object.assign({ id: c.key }, c.val())); }); cbs.lb(arr);
@@ -127,7 +131,7 @@ const Net = (() => {
   }
 
   return {
-    init, listRooms, join, sendMe, duelWrite, duelCreate, duelRemove, pushLB, leave, now: () => Date.now() + timeOff,
+    init, listRooms, join, sendMe, duelWrite, duelCreate, duelRemove, pushLB, leave, now: () => anc.t + (performance.now() - anc.p),
     on(ev, f){ cbs[ev] = f; },
     get mode(){ return mode; }, get room(){ return room; }, get players(){ return players; },
   };
