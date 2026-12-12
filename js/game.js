@@ -326,6 +326,7 @@
       <p class="muted small">${Object.keys(AudioM.files).length ? T('audioFiles').replace('{n}', Object.keys(AudioM.files).length) : T('audioNone')}</p>
       <div class="row"><button class="btn" id="sFxLow">🌫 ${T('auraLow')}: ${S.fxLow ? T('auraLowOn') : T('auraLowOff')}</button></div>
       <div class="row"><button class="btn" id="sNumS">🔢 ${T('numStyle')}: ${T('numS' + numSt())}</button><button class="btn" id="sNumT">🔣 ${T('numUnit')}: ${T(S.numT ? 'numU1' : 'numU0')}</button></div>
+      <div class="row"><button class="btn" id="sRep">📊 ${T('repAuto')}: ${T(S.repOff ? 'repAuto0' : 'repAuto1')}</button></div>
       <div class="row"><button class="btn" id="sCatch">✨ ${T('catchupFx')}: ${S.catchupFx ? T('on') : T('off')}</button></div>
       <div class="row"><button class="btn" id="sExp">💾 ${T('exportSave')}</button><button class="btn" id="sImp">📥 ${T('importSave')}</button></div>
       <textarea id="sBox" rows="3" style="width:100%;display:none"></textarea>
@@ -333,6 +334,7 @@
       <div class="row"><button class="btn red" id="sLeave">${T('leave')}</button><button class="btn" data-close>${T('close')}</button></div>`);
     $('sLang').onclick = () => { S.lang = S.lang === 'vi' ? 'en' : 'vi'; save(); refreshHUD(true); lobbyTexts(); $('btnSettings').onclick(); };
     $('sFxLow').onclick = () => { S.fxLow = !S.fxLow; R.lowFx = S.fxLow; save(); $('btnSettings').onclick(); };
+    $('sRep').onclick = () => { S.repOff = S.repOff ? 0 : 1; save(); $('btnSettings').onclick(); }; /* v2.12.8 */
     $('sNumS').onclick = () => { S.numS = (numSt() + 1) % 3; save(); $('btnSettings').onclick(); }; /* v2.11.3 */
     $('sNumT').onclick = () => { S.numT = !S.numT; save(); refreshHUD(true); $('btnSettings').onclick(); };
     $('sCatch').onclick = () => { S.catchupFx = !S.catchupFx; save(); $('btnSettings').onclick(); };
@@ -660,7 +662,7 @@
     for (const [o, side] of [[f.L, 'L'], [f.Rt, 'R']]) { let v = o.hp; Object.defineProperty(o, 'hp', { configurable: true, enumerable: true, get(){ return v; }, set(n){ const d = n - v;
       if (d < 0 && v > 0) { const a = Math.min(-d, v); if (side === 'R') add(R_.dealt, f.src || 'other', a); else add(R_.taken, f.srcIn || 'boss', a); }
       else if (d > 0 && !f.noMeter) { if (v <= 0) R_['rev' + side] += d; else R_['heal' + side] += d; } v = n; } }); } }
-  let lastRep = null;
+  let lastRep = null, repPend = false, repWait = 0;
   function showRep(){ const r = lastRep; if (!r) return; const nm = { you: T('repYou'), twin: T('repTwin'), pet: r.pet || '🐾', pet2: r.pet2 || '🐾', mirror: T('repMirror'), dot: T('repDot'), other: T('repOther'), boss: T('repBoss'), recoil: T('repRecoil'), env: T('repEnv') };
     const col = { you: '#ffd76a', twin: '#c8b0ff', pet: '#6ad0ff', pet2: '#7af0b0', mirror: '#fff3b0', dot: '#ff9a60', other: '#aaa', boss: '#ff5a5a', recoil: '#ff9ad0', env: '#ffa040' };
     const block = (title, o) => { const tot = Object.values(o).reduce((a, b) => a + b, 0) || 1; return `<h3 style="margin:10px 0 4px">${title} · ${fmt(tot)}</h3>` + Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
@@ -746,13 +748,13 @@
   }
   function end(leftWon){
     const f = fight; f.phase = 'end'; f.timer = 0; f.result = leftWon;
-    if (f.rep) { const pn = id => id && PETS[id] ? EL_ICO[PETS[id].el] + ' ' + PETS[id][S.lang] : null; lastRep = { rep: f.rep, win: leftWon, rounds: f.round, name: f.Rt.name, pet: f.pet && pn(f.pet.id), pet2: f.pet2 && pn(f.pet2.id) }; $('repBtn').style.display = 'block'; } /* v2.12.4 */
+    if (f.rep) { const pn = id => id && PETS[id] ? EL_ICO[PETS[id].el] + ' ' + PETS[id][S.lang] : null; lastRep = { rep: f.rep, win: leftWon, rounds: f.round, name: f.Rt.name, pet: f.pet && pn(f.pet.id), pet2: f.pet2 && pn(f.pet2.id) }; $('repBtn').style.display = 'block'; f.repShow = !S.repOff; } /* v2.12.4 · v2.12.8 auto-show unless turned off */
     if (f.kind !== 'pvp' && leftWon && f.B && S.bestiary && S.bestiary[f.B.id]) S.bestiary[f.B.id].k++;
     if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : f.hell ? '' : T('bossLoseHint')); } }
     else { const iWon = (f.myRole === 'a') === leftWon; if (iWon) { S.pvpW++; save(); sfx.win(); } else sfx.lose(); bigBanner(iWon ? T('victory') : T('defeat'), `${leftWon ? f.L.name : f.Rt.name} 👑`, iWon ? '#ffd76a' : '#f44'); }
   }
   function finishFight(){
-    const f = fight; fight = null; scene = 'world'; $('hud').classList.remove('dim'); $('fightUI').style.display = 'none'; $('fightHelp').style.display = 'none';
+    const f = fight; fight = null; scene = 'world'; repPend = !!f.repShow; repWait = 0; $('hud').classList.remove('dim'); $('fightUI').style.display = 'none'; $('fightHelp').style.display = 'none';
     if (f.kind === 'boss') { me.x = GATE.x; me.y = GATE.y + 200; if (f.result) { S.stats.bossWins = (S.stats.bossWins || 0) + 1; setTimeout(checkTop, 100);
       if (f.B.queen) { const first = !S.queenDown; S.queenDown = 1; S.petUnlock = 1; if (f.tower && f.tower.owed) save(); else titleUp(true); if (first) setTimeout(() => { sfx.title(); flash('#fff8d8', 1.2);
         modal(`<h2 style="color:#ffe9a8">✴\u00a0${T('qDownT')}\u00a0✴</h2><p class="muted"><i>${esc(T('qQuote'))}</i></p><p style="white-space:pre-line">${esc(T('qDown'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 1200); return; }
@@ -1010,6 +1012,7 @@
   }
   function updateWorld(dt){
     if ((dailyT_ += dt) > 60) { dailyT_ = 0; dailyCheck(); } /* new day while playing */
+    if (repPend) { if (fight) repPend = false; else if ($('modal').style.display !== 'flex' && $('ending').style.display === 'none' && scene === 'world') { if ((repWait += dt) > 0.6) { repPend = false; repWait = 0; showRep(); } } else repWait = 0; } /* v2.12.8 report after the fight, waits for other popups */
     echoTick(); if (echo) { echo.ph += dt; echo.x = echo.x0 + Math.sin(echo.ph*0.4)*60; echo.y = echo.y0 + Math.cos(echo.ph*0.3)*30; } /* v2.12 */
     let dx = 0, dy = 0;
     if (keys['w'] || keys['arrowup']) dy -= 1; if (keys['s'] || keys['arrowdown']) dy += 1;
