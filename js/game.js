@@ -134,13 +134,14 @@
     if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
     if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
     setTimeout(dailyCheck, 4500); /* v2.12.1 daily gift (after the server clock offset has loaded) */
+    setTimeout(noticeShow, 1500); /* v2.12.3 */
     if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
     toast(`<b>${esc(T('room'))} #${esc(code)}</b><br><small>${esc(T('controls'))}</small>`, 5000);
   }
   $('leaveBtn').onclick = () => { Net.leave(); for (const k in others) delete others[k]; scene = 'lobby'; $('hud').style.display = 'none'; $('lobby').style.display = 'flex'; $('langBtn').style.display = ''; closeModal(); refreshRooms(); };
 
   // ---------------- Net glue ----------------
-  const meNet = () => ({ n: S.name, x: Math.round(me.x), y: Math.round(me.y), t: S.t, l: S.L, r: S.R, mv: me.moving ? 1 : 0, f: me.face, host: isHost ? 1 : 0, pw: S.pvpW, sk: S.sk, as: S.as, nk: S.nk, xl: (S.xeno || {}).lv || 0, hn: hornLv(), tl: tailOn() ? 1 : 0, pt: (S.hell || {}).pet || '', pl: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).lv || 0 });
+  const meNet = () => ({ n: S.name, x: Math.round(me.x), y: Math.round(me.y), t: S.t, l: S.L, r: S.R, mv: me.moving ? 1 : 0, f: me.face, host: isHost ? 1 : 0, pw: S.pvpW, sk: S.sk, as: S.as, nk: S.nk, xl: (S.xeno || {}).lv || 0, hn: hornLv(), tl: tailOn() ? 1 : 0, pt: (S.hell || {}).pet || '', pl: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).lv || 0, pd: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).dup || 0 });
   Net.on('players', ps => {
     for (const id in ps) { const p = ps[id]; const o = others[id] || (others[id] = { x: p.x, y: p.y, fx: {}, phase: 0, seed: Math.random()*10 });
       Object.assign(o, { tx: p.x, ty: p.y, t: p.t || 1, n: p.n || '?', l: p.l || 1, r: p.r || 0, mv: p.mv, f: p.f || 1, host: p.host, pw: p.pw || 0, sk: p.sk || 'classic', as: p.as || 'realm', nk: p.nk || 'none', xl: p.xl || 0 }); }
@@ -181,8 +182,8 @@
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
     if (tg) { const hgB = tg.kind === 'hg' || tg.kind === 'hgLock' ? HELL_GATE.guards[tg.i].B() : null;
-      const lbl = tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'echo' ? `👻 ${T('echoFight')} · ${(S.bestiary || {})[echo.B.id] ? (S.lang === 'vi' ? echo.B.vi : echo.B.en) : '???'}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
-      $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'echo' ? '#9fe0ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
+      const lbl = tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'crack' ? T('crackLbl') : tg.kind === 'echo' ? `👻 ${T('echoFight')} · ${(S.bestiary || {})[echo.B.id] ? (S.lang === 'vi' ? echo.B.vi : echo.B.en) : '???'}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
+      $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'echo' ? '#9fe0ff' : tg.kind === 'crack' ? '#9ab8ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
   }
 
   let lbTab = 'room';
@@ -246,6 +247,7 @@
       <div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
   }
   $('btnStats').onclick = openStats;
+  $('repBtn').onclick = () => showRep(); /* v2.12.4 */
   // ---------------- v2.0 Talents (Thiên Phú) ----------------
   const SYM_ICO = { azure: '🐉', tiger: '🐯', phoenix: '🔥', tortoise: '🐢', yellowdragon: '👁' };
   function talentVisible(){ return Object.keys(PASSIVES).some(id => passiveRank(S, id) > 0) || nmOpen(S) || S.best >= MAX_TITLE; }
@@ -370,7 +372,8 @@
   let bRAF = null;
   function openBestiary(){
     const list = bestiaryList(), be = S.bestiary || {}, found = list.filter(b => be[b.id]).length;
-    let h = `<h2>📖 ${T('bestiary')}</h2><div class="muted">${T('bDiscovered').replace('{a}', found).replace('{b}', list.length)}</div><div class="bGrid">`;
+    let h = `<h2>📖 ${T('bestiary')}</h2><div class="muted">${T('bDiscovered').replace('{a}', found).replace('{b}', list.length)}</div>`;
+    h += '<div class="cxRow">' + CODEX_CATS.map(c => { const [a, b] = codexProg(S, c.id), met = codexIds(c).some(i => be[i]); return `<span class="cxChip${a >= b ? ' done' : ''}">${met ? c.ico + ' ' + esc(c[S.lang]) : '❔ ???'} <b>${a}/${b}</b>${a >= b ? ' ✓' : ''}</span>`; }).join('') + '</div><div class="bGrid">'; /* v2.12.6 conquest by group */
     list.forEach((B, i) => { const e = be[B.id]; h += `<button class="bItem${e ? '' : ' unk'}" data-bi="${i}" ${e ? '' : 'disabled'}><canvas width="96" height="96"></canvas><b>${e ? esc(B[S.lang]) : '???'}</b>${e ? `<small>⚔ ${e.k}</small>` : ''}</button>`; });
     h += `</div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`; modal(h);
     document.querySelectorAll('.bItem').forEach(el => { const B = list[+el.dataset.bi], c = el.querySelector('canvas');
@@ -487,6 +490,7 @@
     const pool = unlockedBosses(S.t), now = Net.now();
     for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now >= ((S.roamCD || {})[i] || 0) && Math.hypot(me.x - r.x, me.y - r.y) < 150) return { kind: 'roam', i, r }; }
     if (echo && Math.hypot(me.x - echo.x, me.y - echo.y) < 150) return { kind: 'echo' };
+    if ((S.best || 0) >= SPACE_CRACK.need && Math.hypot(me.x - SPACE_CRACK.x, me.y - SPACE_CRACK.y) < 140) return { kind: 'crack' }; /* v2.12.7 */
     return null;
   }
   function interact(){
@@ -494,7 +498,7 @@
     const tg = nearTarget(); if (!tg) return;
     if (tg.kind === 'hall') return startHall(tg.i, tg.gd); if (tg.kind === 'avici') return startAvici(); if (tg.kind === 'brz') return lightBrazier(tg.i); if (tg.kind === 'aviLock') return toast('🔒 ' + T('avLock'), 4000); if (tg.kind === 'altar') return openAltar(); if (tg.kind === 'hreb') return openWheel(); if (tg.kind === 'hseal') return toast('🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), 4000);
     if (tg.kind === 'hg') return startHG(tg.i); if (tg.kind === 'hgLock') return toast('🔒 ' + T('hgLocked'), 4000); if (tg.kind === 'hgDoor') return hellEnter();
-    if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else if (tg.kind === 'echo') startEcho(); else startRift(tg.i);
+    if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else if (tg.kind === 'echo') startEcho(); else if (tg.kind === 'crack') modal(`<h2>🌌</h2><p style="white-space:pre-line">${esc(T('crackD'))}</p><div class="row"><button class="btn" data-close>OK</button></div>`); else startRift(tg.i);
   }
   $('gateBtn').onclick = interact;
   function openTranscend(){ // v2.2 Siêu Thoát
@@ -610,7 +614,7 @@
   const revFx = (f, me) => { const side = me === f.L ? 'L' : 'R'; (f.revs = f.revs || []).push({ side, life: 1.6 }); f.nums.push({ side, v: me.hp, heal: 1, life: 1.5, ox: 0 }); }; /* v2.11.9: every revival shows a light pillar + 'Revived' + the HP it came back with */
   const dead = (f, me, foe) => { if (me.hp > 0) return false;
     if (f.av && me === f.Rt && !f.av.rev) { f.av.rev = true; me.hp = me.st.hp*AVICI.revive; revFx(f, me); f.av.armor = f.av.armorMax*AVICI.armorRev; bigBanner('🕳', AVICI[S.lang], '#ff3020'); flash('#000', 1); sfx.transform(); return false; } // Phong Đô rises once
-    if (f.duo && me === f.Rt && f.duo.i === 0) { f.duo.i = 1; me.hp = f.duo.hp2; me.el = f.B.duo[1]; me.fx = {}; f.Rt.name = f.B.names[1][S.lang]; bigBanner('⚫', f.B.names[1][S.lang], '#c0c0c0'); flash('#000', 0.7); sfx.transform(); return false; } // v2.10.14: the second Impermanence steps in
+    if (f.duo && me === f.Rt && f.duo.i === 0) { f.duo.i = 1; f.noMeter = 1; me.hp = f.duo.hp2; f.noMeter = 0; /* not a revival in the report */ me.el = f.B.duo[1]; me.fx = {}; f.Rt.name = f.B.names[1][S.lang]; bigBanner('⚫', f.B.names[1][S.lang], '#c0c0c0'); flash('#000', 0.7); sfx.transform(); return false; } // v2.10.14: the second Impermanence steps in
     if (f.pet && me === f.L && f.pet.pas === 'rise' && !f.petRose) { f.petRose = 1; me.hp = me.st.hp*0.2; revFx(f, me); bigBanner('🔥', PETS[f.pet.id][S.lang], EL_COL.fire); flash('#ffb060', 0.6); return false; } // Tiểu Phượng
     if (f.q && me === f.Rt && !f.q.rev) { f.q.rev = true; me.hp = me.st.hp*QUEEN_CFG.revive; f.q.shield = f.q.shieldMax; // ⑤ the ending is already written
       bigBanner(T('qQuote'), T('qRev'), '#ffe9a8'); flash('#fff', 1); sfx.transform(); revFx(f, me); return false; }
@@ -634,7 +638,7 @@
   function petStrike(f){ // v2.10.16: main pet (100 %, passive) + sub pet (50 %, no passive)
     let r = 0; if (f.pet) r = petHit(f, f.pet, 1); if (!r && f.pet2) r = petHit(f, f.pet2, PET2.mult); return r; }
   function petHit(f, p, k){ // v2.7: one elemental strike (+ the main pet's passive)
-    const main = k === 1;
+    const main = k === 1; f.src = main ? 'pet' : 'pet2'; f.srcIn = 'recoil';
     if (main && f.jail === 'cut' && f.round % JAIL.cutEvery === 0) { f.nums.push({ side: 'R', v: 0, miss: 1, cut: 1, life: 0.9, ox: 0 }); return 0; } // Scissors Hell cuts the main pet
     const c = f.rng() < f.L.st.crit; let d = k*F.dmg(f.L.st.atk, f.Rt.st.def)*((f.kind === 'hall' || f.kind === 'avici' || f.tower) ? 0.6 + f.rng()*0.8 : 0.9 + f.rng()*0.2)*elRatio(p.lv)*(1 + (p.dup || 0)/100)*elMult(p.el, f.Rt.el);
     if (f.av) { if (f.av.armor > 0) d = 0; d *= 1 - AVICI.phDef*f.av.ph; } if (c) d *= 2.5;
@@ -651,8 +655,22 @@
       let rd = d*JAIL.refl*(f.pet && f.pet.pas === 'mist' ? 0.82 : 1)*(f.pet && f.pet.pas === 'curse' ? 0.85 : 1); if (f.petShield > 0) { const a = Math.min(rd, f.petShield); f.petShield -= a; rd -= a; }
       if (rd > 0) { f.L.hp -= rd; f.L.hurt = 0.25; f.nums.push({ side: 'L', v: rd, el: f.Rt.el, life: 0.9, ox: -30 }); if (dead(f, f.L, f.Rt)) { f.L.hp = 0; return 2; } } }
     return 0; }
+  /* v2.12.4 battle report: every HP change of both sides is tallied through an accessor; f.src / f.srcIn say who is dealing it right now */
+  function attachMeter(f){ const R_ = f.rep = { dealt: {}, taken: {}, healL: 0, healR: 0, revL: 0, revR: 0 }, add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+    for (const [o, side] of [[f.L, 'L'], [f.Rt, 'R']]) { let v = o.hp; Object.defineProperty(o, 'hp', { configurable: true, enumerable: true, get(){ return v; }, set(n){ const d = n - v;
+      if (d < 0 && v > 0) { const a = Math.min(-d, v); if (side === 'R') add(R_.dealt, f.src || 'other', a); else add(R_.taken, f.srcIn || 'boss', a); }
+      else if (d > 0 && !f.noMeter) { if (v <= 0) R_['rev' + side] += d; else R_['heal' + side] += d; } v = n; } }); } }
+  let lastRep = null;
+  function showRep(){ const r = lastRep; if (!r) return; const nm = { you: T('repYou'), twin: T('repTwin'), pet: r.pet || '🐾', pet2: r.pet2 || '🐾', mirror: T('repMirror'), dot: T('repDot'), other: T('repOther'), boss: T('repBoss'), recoil: T('repRecoil'), env: T('repEnv') };
+    const col = { you: '#ffd76a', twin: '#c8b0ff', pet: '#6ad0ff', pet2: '#7af0b0', mirror: '#fff3b0', dot: '#ff9a60', other: '#aaa', boss: '#ff5a5a', recoil: '#ff9ad0', env: '#ffa040' };
+    const block = (title, o) => { const tot = Object.values(o).reduce((a, b) => a + b, 0) || 1; return `<h3 style="margin:10px 0 4px">${title} · ${fmt(tot)}</h3>` + Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+      `<div class="repRow"><b>${esc(nm[k] || k)}</b><div class="repBar"><i style="width:${(v/tot*100).toFixed(1)}%;background:${col[k] || '#aaa'}"></i></div><span>${fmt(v)} · ${Math.round(v/tot*100)}%</span></div>`).join(''); };
+    const hl = [[T('repHealYou'), r.rep.healL, '#60ff90'], [T('repHealBoss'), r.rep.healR, '#ff70a0'], [T('repRev') + ' · ' + T('repYou'), r.rep.revL, '#ffe07a'], [T('repRev') + ' · Boss', r.rep.revR, '#ffe07a']].filter(x => x[1] > 0);
+    modal(`<h2>${T('repT')}</h2><p class="muted">${esc(r.name)} · ${r.win ? '🏆' : '💀'} · ${T('repRounds').replace('{n}', r.rounds)}</p>${block(T('repDealt'), r.rep.dealt)}${block(T('repTaken'), r.rep.taken)}`
+      + (hl.length ? `<h3 style="margin:10px 0 4px">${T('repHeal')}</h3>` + hl.map(([k, v, c]) => `<div class="repRow"><b style="color:${c}">${esc(k)}</b><span style="flex:1;text-align:right">+${fmt(v)}</span></div>`).join('') : '')
+      + `<div class="row"><button class="btn gold" data-close>OK</button></div>`); }
   function fightStep(dt){
-    const f = fight; f.timer += dt; f.L.hurt = Math.max(0, f.L.hurt - dt); f.Rt.hurt = Math.max(0, f.Rt.hurt - dt); f.L.atk = Math.max(0, f.L.atk - dt*2); f.Rt.atk = Math.max(0, f.Rt.atk - dt*2);
+    const f = fight; if (!f.rep && f.kind !== 'pvp') attachMeter(f); f.timer += dt; f.L.hurt = Math.max(0, f.L.hurt - dt); f.Rt.hurt = Math.max(0, f.Rt.hurt - dt); f.L.atk = Math.max(0, f.L.atk - dt*2); f.Rt.atk = Math.max(0, f.Rt.atk - dt*2);
     if (f.phase === 'intro') { if (f.timer > 3.2) { f.phase = 'fight'; f.timer = 0; bigBanner('', T('fightStart'), '#f33'); } return; }
     if (f.phase === 'fight') {
       const tick = 0.5;
@@ -665,6 +683,7 @@
         // left attacks (v2.1: Twin Shadow = a second, separate hit; Map-2 mechanics apply per hit)
         let over = 0;
         for (const mul of ((f.L.pas || []).includes('multi') ? [1, 0.5] : [1])) {
+          f.src = mul === 1 ? 'you' : 'twin'; f.srcIn = 'recoil';
           let [d, c] = hitCalc(f.L.st, f.Rt.st, f.rng); d *= mul; d = pas(f, f.Rt, f.L, 'onTake', pas(f, f.L, f.Rt, 'onDeal', d, c), c);
           if (AF.includes('shield') && f.Rt.hp > f.Rt.st.hp*0.5) d *= 0.5;
           if (XA.includes('quantum') && !c) d = 0;                          // Quantum Shield: only crits land
@@ -698,7 +717,7 @@
         if (AF.includes('enrage')) f.enr *= 1.06; if (AF.includes('regen')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*0.03*hk);
         if (jm(f, 'blood')) { const h = Math.min(f.Rt.st.hp - f.Rt.hp, f.Rt.st.hp*(f.jd ? JAIL.judgeBlood : JAIL.blood)*hk); if (h > 0) { f.Rt.hp += h; f.nums.push({ side: 'R', v: h, heal: 1, life: 0.9, ox: -40 }); } } /* v2.11 Blood Pool */
         // right attacks (Twin Shadow also works for a PvP opponent)
-        let over2 = 0, anyCrit = false;
+        let over2 = 0, anyCrit = false; f.src = 'mirror'; f.srcIn = 'boss';
         const stun = f.pet && f.pet.pas === 'stun' && f.rng() < 0.15; if (stun) f.nums.push({ side: 'R', v: 0, miss: 1, stun: 1, life: 1, ox: 0 });
         for (const mul of (stun ? [] : (f.Rt.pas || []).includes('multi') ? [1, 0.5] : [1])) {
           let [d, c] = hitCalc(f.Rt.st, f.L.st, f.rng); d *= mul; if (c && AF.includes('crit')) d *= 1.2; d *= (f.enr || 1); if (f.hell && f.Rt.el && f.pet) d *= elMult(f.Rt.el, f.pet.el); if (f.av) d *= 1 + AVICI.phAtk*f.av.ph; if (f.pet && f.pet.pas === 'mist') d *= 0.82; if (((f.kind === 'hall' && f.riftI > 0) || f.kind === 'avici' || (f.tower && f.Rt.el)) && f.rng() < 0.2) { d *= 2.2; c = true; } // v2.8 Karmic Strike (Halls II+): 20% of hits ×2.2
@@ -717,8 +736,8 @@
         if (f.duo && f.duo.i === 0 && !stun) { let [d, c] = hitCalc(f.Rt.st, f.L.st, f.rng); if (f.pet) d *= elMult(f.B.duo[1], f.pet.el); if (f.pet && f.pet.pas === 'mist') d *= 0.82; // the black one strikes too
           if (f.petShield > 0) { const a = Math.min(d, f.petShield); f.petShield -= a; d -= a; } d = pas(f, f.L, f.Rt, 'onTake', d, c); f.L.hp -= d; f.L.hurt = 0.25; f.nums.push({ side: 'L', v: d, crit: c, life: 1, ox: 40 }); f.beams.push({ from: 'R', life: 0.3, crit: c });
           if (dead(f, f.L, f.Rt)) { end(false); break; } }
-        if (f.jail === 'steam') { const d = f.L.st.hp*JAIL.steam; f.L.hp -= d; f.nums.push({ side: 'L', v: d, el: 'fire', life: 0.8, ox: -40 }); if (dead(f, f.L, f.Rt)) { end(false); break; } } // Steamer: the heat never stops
-        pas(f, f.L, f.Rt, 'onTurn'); pas(f, f.Rt, f.L, 'onTurn');
+        if (f.jail === 'steam') { f.srcIn = 'env'; const d = f.L.st.hp*JAIL.steam; f.L.hp -= d; f.nums.push({ side: 'L', v: d, el: 'fire', life: 0.8, ox: -40 }); if (dead(f, f.L, f.Rt)) { end(false); break; } } // Steamer: the heat never stops
+        f.src = 'dot'; f.srcIn = 'dot'; pas(f, f.L, f.Rt, 'onTurn'); pas(f, f.Rt, f.L, 'onTurn');
         if (f.round >= 70) { end(f.script !== undefined ? f.script : f.kind === 'pvp' ? (f.L.hp/f.L.st.hp >= f.Rt.hp/f.Rt.st.hp) : false); break; }
       }
       return;
@@ -727,6 +746,7 @@
   }
   function end(leftWon){
     const f = fight; f.phase = 'end'; f.timer = 0; f.result = leftWon;
+    if (f.rep) { const pn = id => id && PETS[id] ? EL_ICO[PETS[id].el] + ' ' + PETS[id][S.lang] : null; lastRep = { rep: f.rep, win: leftWon, rounds: f.round, name: f.Rt.name, pet: f.pet && pn(f.pet.id), pet2: f.pet2 && pn(f.pet2.id) }; $('repBtn').style.display = 'block'; } /* v2.12.4 */
     if (f.kind !== 'pvp' && leftWon && f.B && S.bestiary && S.bestiary[f.B.id]) S.bestiary[f.B.id].k++;
     if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : f.hell ? '' : T('bossLoseHint')); } }
     else { const iWon = (f.myRole === 'a') === leftWon; if (iWon) { S.pvpW++; save(); sfx.win(); } else sfx.lose(); bigBanner(iWon ? T('victory') : T('defeat'), `${leftWon ? f.L.name : f.Rt.name} 👑`, iWon ? '#ffd76a' : '#f44'); }
@@ -861,6 +881,9 @@
       if (Math.abs(x) > R.WORLD - 200 || Math.abs(y) > R.WORLD - 200 || !canStand(x, y) || xenoOn(x, y) || hellOn(x, y, S)) continue;
       echo = { B: src[Math.floor(Math.random()*src.length)], x, y, x0: x, y0: y, k: ECHO.kMin + Math.random()*(ECHO.kMax - ECHO.kMin), ph: Math.random()*6 }; return; } }
   let dailyShown = '', dailyT_ = 0;
+  function noticeShow(){ const on = typeof NOTICE !== 'undefined' && S.noticeX !== NOTICE.id && Net.now() < NOTICE.until; $('notice').style.display = on ? 'block' : 'none'; document.body.classList.toggle('noticeOn', on); if (!on) return;
+    $('noticeTxt').textContent = T(NOTICE.key); $('notice').onclick = e => { if (e.target.id === 'noticeX') return; $('btnSettings').onclick(); };
+    $('noticeX').onclick = e => { e.stopPropagation(); S.noticeX = NOTICE.id; save(); noticeShow(); }; }
   function dailyCheck(){ const day = new Date(Net.now()).toDateString(); if (S.dailyD === day || dailyShown === day || fight || scene !== 'world' || $('modal').style.display === 'flex') return; dailyShown = day; /* shown once per day per session (closing it keeps it for the next visit) */ const e = dailyReward(S);
     modal(`<h2>${T('dailyT')}</h2><p style="font-size:22px;color:#ffd76a"><b>+${fmt(e)}</b> ✦</p><div class="row"><button class="btn gold" id="dailyBtn">${T('dailyGet')}</button></div>`);
     $('dailyBtn').onclick = () => { if (S.dailyD !== day) { S.dailyD = day; S.E += e; save(); pushLB(); sfx.lvl(); flash('#ffd76a', 0.5); toast(T('dailyGot').replace('{e}', fmt(e)), 3500); } closeModal(); }; }
@@ -965,7 +988,7 @@
     document.querySelectorAll('[data-forge]').forEach(b => b.onclick = () => { const n = b.dataset.forge === 'all' ? Math.floor(H.dust/DUST_ESS)*DUST_ESS : +b.dataset.forge; if (n < DUST_ESS || H.dust < n) return;
       H.dust -= n; S.E += n/DUST_ESS; sfx.lvl(); flash('#ff9040', 0.3); save(); pushLB(); openPets(); }); // v2.10.16 Lò Luyện Hồn
     document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const o = H.pets[b.dataset.up]; let n = +b.dataset.n; while (n-- > 0 && o.lv < cap && H.dust >= PET_NEED(o.lv)) { H.dust -= PET_NEED(o.lv); o.lv++; } sfx.lvl(); save(); Net.sendMe(meNet(), true); openPets(); });
-    const t0 = performance.now(); const anim = () => { const cvs = document.querySelectorAll('.petCv'); if (!cvs.length) return; cvs.forEach(c => { const x = c.getContext('2d'), o = H.pets[c.dataset.id]; x.clearRect(0, 0, 96, 80); R.pet(x, c.dataset.id, 48, 72, 70, (performance.now() - t0)/1000, o.lv); }); requestAnimationFrame(anim); }; anim(); }
+    const t0 = performance.now(); const anim = () => { const cvs = document.querySelectorAll('.petCv'); if (!cvs.length) return; cvs.forEach(c => { const x = c.getContext('2d'), o = H.pets[c.dataset.id]; x.clearRect(0, 0, 96, 80); const tt = (performance.now() - t0)/1000; R.petDup(x, c.dataset.id, 48, 74, 50, tt, o.dup, s_ => R.pet(x, c.dataset.id, 48, 72, s_, tt, o.lv)); }); requestAnimationFrame(anim); }; anim(); }
   function xenoTargetIdx(where){ const xs = S.xs || 0; if (where === 'gate') return xs === 0 ? 0 : -1; if (where === 'spire') return xs >= 5 ? 5 : -2; return Math.max(1, Math.min(xs, 4)); }
   const xenoReady = i => Net.now() >= ((S.xcd || {})[i] || 0);
   function xenoRewardText(r){ if (r === 'open') return T('xenoOpen'); if (r === 'slot') return '✦ ' + T('xenoSlot'); if (r === 'aura') return '🎭 ' + byId(AURA_SKINS, 'xenoaura')[S.lang] + ' · ' + byId(NICKS, 'visitor')[S.lang];
@@ -1049,6 +1072,7 @@
     STELAE.forEach(([x, y], i) => { if (vis(x, y)) list.push({ y, f: () => { const [sx, sy] = w2s(x, y); R.stele(ctx, sx, sy, cam.z, time, S.stelae.includes(i), Math.hypot(me.x - x, me.y - y) < 200); } }); });
     RIFTS.forEach(([x, y, rk], i) => { if (vis(x, y, 300)) list.push({ y, f: () => { const [sx, sy] = w2s(x, y); const rd = riftReady(i);
       R.rift(ctx, sx, sy, cam.z, time, rk, rd, `⛩ ${T('riftGate')} · ${RIFT_RANKS[rk][S.lang]}`, rd ? '' : T('riftCD').replace('{t}', mmss(S.riftCD[i] - Net.now()))); } }); });
+    if ((S.best || 0) >= SPACE_CRACK.need && vis(SPACE_CRACK.x, SPACE_CRACK.y, 300)) list.push({ y: SPACE_CRACK.y, f: () => { const [sx, sy] = w2s(SPACE_CRACK.x, SPACE_CRACK.y); R.spaceCrack(ctx, sx, sy, cam.z, time); } }); /* v2.12.7 */
     if (echo && vis(echo.x, echo.y, 300)) list.push({ y: echo.y, f: () => { const [sx, sy] = w2s(echo.x, echo.y), sz = 115*cam.z, E_ = echo, known = !!(S.bestiary || {})[E_.B.id]; /* v2.12 memory echo: a faded, flickering ghost */
       ctx.save(); const gl = ctx.createRadialGradient(sx, sy, 0, sx, sy, sz*0.9); gl.addColorStop(0, 'rgba(120,210,255,0.35)'); gl.addColorStop(1, 'rgba(120,210,255,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(sx, sy, sz*0.9, sz*0.3, 0, 0, Math.PI*2); ctx.fill(); ctx.restore();
       ctx.save(); ctx.globalAlpha = 0.58 + 0.12*Math.sin(time*3 + E_.ph) + (Math.random() < 0.03 ? -0.3 : 0); ctx.filter = 'grayscale(0.6) hue-rotate(180deg) brightness(1.2)';
@@ -1119,19 +1143,20 @@
       R.mirrorGate(ctx, sx, sy, cam.z, time, rd, `🪞 ${T('mirrorGate')}`, rd ? T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : T('mirrorCD').replace('{t}', mmss(S.mirrorCD - Net.now())), mirrorCh); } });
     const evw = eventAt(Net.now()); if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
     if (vis(GATE.x, GATE.y, 500)) list.push({ y: GATE.y, f: () => { const [sx, sy] = w2s(GATE.x, GATE.y); R.gate(ctx, sx, sy, cam.z, time, capped()); } });
-    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || !o.pt || !petsUnlocked()) continue; /* no pet spoilers before you own one */ const px = o.x - (o.f || 1)*70, py = o.y + 6; list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.petField(ctx, o.pt, sx, sy, 58*cam.z, time + 2, o.pl); } }); } // v2.7 pets
+    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || !o.pt || !petsUnlocked()) continue; /* no pet spoilers before you own one */ const px = o.x - (o.f || 1)*70, py = o.y + 6; list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.petDup(ctx, o.pt, sx, sy, 58*cam.z, time + 2, o.pd, s_ => R.petField(ctx, o.pt, sx, sy, s_, time + 2, o.pl)); } }); } // v2.7 pets
     { const pid = (S.hell || {}).pet; if (pid) { /* v2.11.15 pet follows: keeps a little distance, walks/hops when moving, breathes when idle, faces where it goes (faces you when idle) */
       const tx = me.x - me.face*70, ty = me.y + 6, dx = tx - petPos.x, dy = ty - petPos.y, dist = Math.hypot(dx, dy), P = petSt;
       if (dist > 600) { petPos.x = tx; petPos.y = ty; P.v = 0; }
       else { const go = dist > (P.v > 20 ? 8 : 34); /* small dead zone: it does not twitch on every step of yours */ const sp = go ? Math.min(900, 90 + dist*5) : 0; P.v += (sp - P.v)*Math.min(1, dt*8);
         if (dist > 0.5 && P.v > 1) { const st = Math.min(dist, P.v*dt); petPos.x += dx/dist*st; petPos.y += dy/dist*st; if (Math.abs(dx) > 4) P.face = dx > 0 ? 1 : -1; } }
       if (P.v < 20 && Math.abs(me.x - petPos.x) > 6) P.face = me.x > petPos.x ? 1 : -1;
-      P.ph += P.v*dt*0.045;
+      P.ph += P.v*dt*0.045; if (P.v > 30) { P.tt = (P.tt || 0) + dt; if (P.tt > 0.05) { P.tt = 0; (P.trail = P.trail || []).push({ x: petPos.x, y: petPos.y }); if (P.trail.length > 14) P.trail.shift(); } } else if (P.trail && P.trail.length) P.trail.shift(); /* golden trail */
       list.push({ y: petPos.y, f: () => { const [sx, sy] = w2s(petPos.x, petPos.y), z = cam.z, mv = Math.min(1, P.v/120), fly = PET_FLY.has(pid);
         const hop = fly ? Math.sin(time*2.6)*5*z + 10*z : -Math.abs(Math.sin(P.ph))*9*z*mv + Math.sin(time*2.2)*1.2*z*(1 - mv), sq = fly ? 1 : 1 + (mv ? 0.07*Math.cos(P.ph*2)*mv : 0.025*Math.sin(time*2.4));
         ctx.save(); ctx.translate(sx, sy); if (fly) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0, 16*z, 4*z, 0, 0, Math.PI*2); ctx.fill(); }
         ctx.translate(0, -hop); ctx.rotate(fly ? P.face*0.12*mv : P.face*0.05*mv*Math.sin(P.ph*2)); ctx.scale(P.face/Math.sqrt(sq), sq);
-        R.petField(ctx, pid, 0, 0, 58*z, time, ((S.hell.pets || {})[pid] || {}).lv || 1); ctx.restore(); } }); } }
+        const po = (S.hell.pets || {})[pid] || {}; R.petDup(ctx, pid, 0, 0, 58*z, time, po.dup, s_ => R.petField(ctx, pid, 0, 0, s_, time, po.lv || 1)); ctx.restore();
+        if (R.petTier(po.dup || 0) === 4 && P.trail) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; P.trail.forEach((q, i) => { const [tx2, ty2] = w2s(q.x, q.y); ctx.fillStyle = `hsla(${(time*90 + i*25) % 360},100%,70%,${(i + 1)/P.trail.length*0.6})`; ctx.beginPath(); ctx.arc(tx2, ty2 - 18*z, (1 + i/4)*z, 0, Math.PI*2); ctx.fill(); }); ctx.restore(); } } }); } }
     for (const id in others) { const o = others[id]; if (!vis(o.x, o.y)) continue; list.push({ y: o.y, f: () => { const [sx, sy] = w2s(o.x, o.y); if (o.xl) R.xenoAura(ctx, sx, sy, cam.z*1.25, o.xl, time); o.horn = o.hn || 0; o.tail = !!o.tl; R.character(ctx, sx, sy, cam.z*1.25, o, time); nameTag(sx, sy, o.n, o.t, false, o.nk); } }); }
     list.push({ y: me.y, f: () => { const [sx, sy] = w2s(me.x, me.y); if ((S.xeno || {}).lv) R.xenoAura(ctx, sx, sy, cam.z*1.25, S.xeno.lv, time); R.character(ctx, sx, sy, cam.z*1.25, Object.assign(me, { t: S.t, sk: S.sk, as: S.as, horn: hornLv(), tail: tailOn() }), time); nameTag(sx, sy, S.name, S.t, true, S.nk); } });
     list.sort((a, b) => a.y - b.y); list.forEach(o => o.f());
@@ -1226,7 +1251,7 @@
     }
     // left = player / challenger
     R.character(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0), floorY, sc*1.3, { t: f.L.t, moving: false, fx: f.L.fx, face: 1, seed: 1, sk: f.L.sk, as: f.L.as, horn: f.kind === 'pvp' ? 0 : hornLv(), tail: f.kind !== 'pvp' && tailOn() }, time);
-    if (f.pet) R.petField(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, 80*sc, time, f.pet.lv); // v2.7 pet fights beside you
+    if (f.pet) R.petDup(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, 80*sc, time, f.pet.dup, s_ => R.petField(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, s_, time, f.pet.lv)); // v2.7 pet fights beside you
     if (f.L.hurt > 0) { ctx.fillStyle = 'rgba(255,0,0,0.12)'; ctx.fillRect(0, 0, W, H); }
     if (f.revs && f.revs.length) { f.revs = f.revs.filter(r => (r.life -= dt) > 0); /* v2.11.9 revival effect */
       for (const r of f.revs) { const x = r.side === 'L' ? lx : rx, k = r.life/1.6, t = 1 - k, hgt = (r.side === 'R' && boss ? H*0.6 : 280*sc);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>GodK Bá Khí v2.12</title>
+<title>GodK Bá Khí v2.12.7</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400;1,600&display=swap&subset=vietnamese" rel="stylesheet">
 <style>
@@ -129,13 +129,22 @@
   #joy{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.25);display:none;pointer-events:none;z-index:4}
   #joyKnob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.25)}
   @media (max-width:640px){ #hTitle{font-size:17px} #me{min-width:0;max-width:52vw;padding:8px} #lb{width:44vw} #lbList{max-height:24vh} #minimap{width:96px;height:96px} #btns .btn{min-width:84px;font-size:12px;padding:5px} #capMsg{bottom:auto;top:132px;font-size:13px} #gateBtn{bottom:120px} #sanctBtn{bottom:186px} #xenoBtn{bottom:186px} #transBtn{bottom:240px} }
+
+#notice{position:fixed;top:0;left:0;right:0;height:24px;z-index:60;background:linear-gradient(90deg,rgba(60,30,0,.92),rgba(110,70,0,.92),rgba(60,30,0,.92));border-bottom:1px solid #c8a040;overflow:hidden;cursor:pointer;font:600 13px/24px var(--font,sans-serif);color:#ffe7a0}
+#noticeTxt{position:absolute;white-space:nowrap;left:100%;animation:noticeRun 28s linear infinite}
+@keyframes noticeRun{from{transform:translateX(0)}to{transform:translateX(calc(-100vw - 100%))}}
+#noticeX{position:absolute;z-index:2;right:4px;top:2px;height:20px;width:22px;border:0;border-radius:4px;background:rgba(0,0,0,.45);color:#ffe7a0;cursor:pointer;font-size:14px;line-height:18px;padding:0}
+body.noticeOn #hud{top:28px}
+#repBtn{position:absolute;left:156px;bottom:10px;pointer-events:auto;min-width:0;padding:6px 10px;font-size:16px}
+.repRow{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px}.repRow b{min-width:110px;text-align:left;font-weight:600}.repBar{flex:1;height:10px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden}.repBar i{display:block;height:100%}.repRow span{min-width:92px;text-align:right;font-variant-numeric:tabular-nums}
+.cxRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}.cxChip{font-size:12px;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15)}.cxChip.done{border-color:#ffd76a;color:#ffe9a8;background:rgba(255,200,80,.12)}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 
 <div id="lobby">
-  <div class="logo">GodK Bá Khí<small>v2.12 · 霸氣</small></div>
+  <div class="logo">GodK Bá Khí<small>v2.12.7 · 霸氣</small></div>
   <div class="tag" data-t="tagline"></div>
   <div class="card">
     <input id="nameIn" maxlength="16" data-ph="yourName">
@@ -152,6 +161,7 @@
 </div>
 <button class="btn" id="langBtn">EN</button>
 
+<div id="notice" style="display:none"><div id="noticeTxt"></div><button id="noticeX" title="×">×</button></div>
 <div id="hud">
   <div id="me">
     <div id="hName"></div>
@@ -172,6 +182,7 @@
     <div id="lbList"></div>
   </div>
   <canvas id="minimap" width="140" height="140"></canvas>
+  <button id="repBtn" class="btn" style="display:none">📊</button>
   <div id="btns">
     <button class="btn" id="btnStats">📊 <span data-t="stats"></span></button>
     <button class="btn" id="btnWardrobe">🎭 <span data-t="wardrobe"></span></button>

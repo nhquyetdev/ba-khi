@@ -305,4 +305,36 @@
     if (arr) { const up = eff > 1, ax = tx + tw + gap + ar0, ay = 0; ctx.save(); ctx.globalAlpha = Math.min(1, ctx.globalAlpha*2); ctx.fillStyle = up ? '#2ecc60' : '#ff3a2a'; ctx.strokeStyle = '#0a0610'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ax, ay, ar0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.beginPath(); const dd = up ? -1 : 1; ctx.moveTo(ax, ay + dd*ar0*0.6); ctx.lineTo(ax - ar0*0.55, ay - dd*ar0*0.35); ctx.lineTo(ax + ar0*0.55, ay - dd*ar0*0.35); ctx.closePath(); ctx.fill(); ctx.restore(); } /* hits on you: ▲ green (it counters you) / ▼ red (you resist) */
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center'; };
+
+  // ==================== v2.12.5 pet looks by duplicates (no stats) ====================
+  // 25 %: glow of its element · 50 %: + orbiting sparks · 75 %: +10 % size, thicker aura, a mark above the brow · 100 %: Golden — gold glow, rainbow sparks (trail drawn by the caller)
+  R.petTier = d => d >= 100 ? 4 : d >= 75 ? 3 : d >= 50 ? 2 : d >= 25 ? 1 : 0;
+  R.petDup = (ctx, id, x, y, size, time, dup, draw) => {
+    const tr = R.petTier(dup || 0); if (!tr) { draw(size); return; }
+    const el = (typeof PETS !== 'undefined' && PETS[id] || {}).el, base = (typeof EL_COL !== 'undefined' && EL_COL[el]) || '#ffffff', gold = '#ffd76a', col = tr === 4 ? gold : base, sz = tr >= 3 ? size*1.1 : size, cy = y - sz*0.42;
+    const ring = (rx, ry, c, w, rot) => { ctx.save(); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash([sz*0.12, sz*0.06]); ctx.lineDashOffset = -rot*sz; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore(); };
+    ctx.save(); ctx.globalAlpha = 0.85; ctx.shadowColor = col; ctx.shadowBlur = 8; /* ground rune ring(s) */
+    ring(sz*0.55, sz*0.16, col, Math.max(1.5, sz*0.025), time*0.6); if (tr >= 3) ring(sz*0.7, sz*0.2, col, Math.max(1, sz*0.015), -time*0.4); ctx.restore();
+    draw(sz);
+    if (tr >= 2) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const n = tr === 4 ? 10 : 4 + tr;
+      for (let i = 0; i < n; i++) { const a = time*1.6 + i*Math.PI*2/n, px = x + Math.cos(a)*sz*0.6, py = cy + Math.sin(a)*sz*0.25, front = Math.sin(a) > 0;
+        ctx.fillStyle = tr === 4 ? `hsl(${(time*90 + i*36) % 360},100%,72%)` : base; ctx.globalAlpha = front ? 1 : 0.45; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(px, py, Math.max(1.6, sz*(front ? 0.04 : 0.028)), 0, Math.PI*2); ctx.fill(); }
+      ctx.restore(); }
+    if (tr >= 3) { const mx = x, my = y - sz*1.05 - Math.sin(time*2)*sz*0.03, r = sz*0.075; ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.fillStyle = tr === 4 ? '#fff6cc' : col; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(mx, my - r*1.5); ctx.lineTo(mx + r, my); ctx.lineTo(mx, my + r*1.5); ctx.lineTo(mx - r, my); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    if (tr === 4) { ctx.save(); ctx.strokeStyle = gold; ctx.lineWidth = Math.max(2, sz*0.035); ctx.shadowColor = gold; ctx.shadowBlur = 14; ctx.beginPath(); ctx.ellipse(x, y - sz*1.28, sz*0.22, sz*0.06, 0, 0, Math.PI*2); ctx.stroke(); ctx.restore(); } };
+
+  // v2.12.7 the crack in space (teaser of World 2): a jagged tear, dark core, white-blue rim, motes pulled inward
+  R.spaceCrack = (ctx, x, y, z, time) => {
+    const H = 210*z, W = 46*z, pts = []; for (let i = 0; i <= 14; i++) { const t = i/14, w = Math.sin(t*Math.PI)*W*(0.75 + 0.25*Math.sin(i*2.7 + time*1.5)); pts.push([t, w, ((i*37) % 7 - 3)*z*2.2]); }
+    const path = () => { ctx.beginPath(); pts.forEach(([t, w, j], i) => { const yy = y - H*t; i ? ctx.lineTo(x + w + j, yy) : ctx.moveTo(x, yy); }); for (let i = pts.length - 1; i >= 0; i--) { const [t, w, j] = pts[i]; ctx.lineTo(x - w*0.8 + j, y - H*t); } ctx.closePath(); };
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(x, y - H/2, 0, x, y - H/2, H*0.75); g.addColorStop(0, 'rgba(120,150,255,0.35)'); g.addColorStop(1, 'rgba(60,40,160,0)'); ctx.fillStyle = g; ctx.fillRect(x - H, y - H*1.25, H*2, H*1.5); ctx.restore();
+    ctx.save(); path(); const cg = ctx.createLinearGradient(x, y - H, x, y); cg.addColorStop(0, '#05030f'); cg.addColorStop(0.5, '#120a35'); cg.addColorStop(1, '#05030f'); ctx.fillStyle = cg; ctx.fill(); ctx.clip();
+    for (let i = 0; i < 26; i++) { const a = (i*1.7 + time*0.25) % 1; ctx.fillStyle = `rgba(${180 + (i % 3)*25},${200 + (i % 2)*40},255,${0.7*(1 - a)})`; ctx.fillRect(x + Math.sin(i*5.3)*W*0.6*(1 - a), y - H*(0.1 + 0.8*((i*0.37) % 1)), 1.5*z, 1.5*z); } // distant stars inside
+    ctx.restore();
+    ctx.save(); path(); ctx.strokeStyle = '#e8f2ff'; ctx.lineWidth = 2.2*z; ctx.shadowColor = '#7ab0ff'; ctx.shadowBlur = 18*z; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 18; i++) { const a = (time*0.35 + i/18) % 1, ang = i*2.4, r = (1 - a)*H*0.7; // motes pulled into the tear
+      ctx.fillStyle = `rgba(160,200,255,${a*0.8})`; ctx.beginPath(); ctx.arc(x + Math.cos(ang)*r, y - H/2 + Math.sin(ang)*r*0.6, 2*z, 0, Math.PI*2); ctx.fill(); } ctx.restore();
+    ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y + 2*z, W*1.4, 8*z, 0, 0, Math.PI*2); ctx.fill(); ctx.restore(); };
 })();
