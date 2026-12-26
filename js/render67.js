@@ -121,7 +121,7 @@
     list.push({ y: 1e9, f: () => air(ctx, w2s, z, time, me) }); }
 
   /* the air of the day you stand on */
-  function air(ctx, w2s, z, time, me){ const d = dayAt(me.x, me.y); if (!d) return; const k = d.k, W = ctx.canvas.width/(ctx.getTransform().a || 1), [cx, cy] = w2s(me.x, me.y); ctx.save();
+  function air(ctx, w2s, z, time, me){ if (R.lite) return; const d = dayAt(me.x, me.y); if (!d) return; const k = d.k, W = ctx.canvas.width/(ctx.getTransform().a || 1), [cx, cy] = w2s(me.x, me.y); ctx.save();
     if (k === 'rest') { const [sx, sy] = w2s(HVN.x + d.x, HVN.y + d.y - 300); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 7; i++) { const a = -PI/2 + (i - 3)*0.2, l = 2600*z; F(ctx, [[sx, sy - 1300*z], [sx - Math.cos(a - 0.03)*l, sy - 1300*z - Math.sin(a - 0.03)*l], [sx - Math.cos(a + 0.03)*l, sy - 1300*z - Math.sin(a + 0.03)*l]], `rgba(255,246,214,${0.05 + 0.02*Math.sin(time*0.5 + i)})`); } ctx.globalCompositeOperation = 'source-over'; }
     const n = k === 'rest' ? 16 : 44; for (let i = 0; i < n; i++) { const h = H(i, 7), q = (time*(k === 'rest' ? 0.03 : 0.07 + h*0.08) + H(7, i)) % 1, a = Math.sin(q*PI), gx = ((H(i, 3)*2600*z - me.x*z*0.999) % (2600*z) + 2600*z) % (2600*z) - 1300*z + cx, gy = ((H(3, i)*1700*z - me.y*z*SQ*0.999) % (1700*z) + 1700*z) % (1700*z) - 850*z + cy; if (gx < -40 || gx > W + 40) continue;
       if (k === 'light') { const s = (3 + h*6)*z, y = gy - q*320*z; F(ctx, [[gx, y - s*2], [gx + s, y], [gx, y + s*2], [gx - s, y]], gx < w2s(HVN.x + d.x - 130, 0)[0] ? `rgba(24,20,40,${a*0.8})` : `rgba(255,255,255,${a})`); }

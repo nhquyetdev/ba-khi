@@ -127,7 +127,7 @@
     list.push({ y: 1e9, f: () => air(ctx, w2s, z, time, me) }); }
 
   /* the air of the wing you stand on */
-  function air(ctx, w2s, z, time, me){ const a = gateArea(me.x, me.y), W = ctx.canvas.width/(ctx.getTransform().a || 1), Hh = ctx.canvas.height/(ctx.getTransform().d || 1); if (!a || a === 'pier') return; const k = a.k || 'court', [cx, cy] = w2s(me.x, me.y); ctx.save();
+  function air(ctx, w2s, z, time, me){ if (R.lite) return; const a = gateArea(me.x, me.y), W = ctx.canvas.width/(ctx.getTransform().a || 1), Hh = ctx.canvas.height/(ctx.getTransform().d || 1); if (!a || a === 'pier') return; const k = a.k || 'court', [cx, cy] = w2s(me.x, me.y); ctx.save();
     for (let i = 0; i < 46; i++) { const h = H(i, 7), q = (time*(0.08 + h*0.09) + H(7, i)) % 1, gx = ((H(i, 3)*2600*z - me.x*z*0.999) % (2600*z) + 2600*z) % (2600*z) - 1300*z + cx, gy = ((H(3, i)*1700*z - me.y*z*SQ*0.999) % (1700*z) + 1700*z) % (1700*z) - 850*z + cy, a_ = Math.sin(q*PI); if (gx < -40 || gx > W + 40) continue;
       if (k === 'ember') O(ctx, gx + Math.sin(time*1.6 + i)*30*z, gy - q*420*z, (3 + h*5)*z*(1.2 - q), (3 + h*5)*z*(1.2 - q), `rgba(255,${200 - q*130 | 0},60,${a_})`);
       else if (k === 'white' || k === 'court') { const s = (4 + h*8)*z*(1.2 - q); F(ctx, [[gx, gy - q*380*z - s*2.4], [gx + s, gy - q*380*z], [gx, gy - q*380*z + s*0.8], [gx - s, gy - q*380*z]], k === 'court' && i % 2 ? `rgba(255,214,120,${a_*0.9})` : `rgba(236,248,255,${a_*0.95})`); }

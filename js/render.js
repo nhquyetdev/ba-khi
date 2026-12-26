@@ -199,7 +199,7 @@ const R = (() => {
       }
     }
     // flame layers
-    const layers = R.lowFx ? [ [1.1, 0.4], [0.72, 0.6] ] : [ [1.35, 0.3], [1.0, 0.45], [0.72, 0.6] ];
+    const layers = R.lite ? [ [0.95, 0.75] ] : R.lowFx ? [ [1.1, 0.4], [0.72, 0.6] ] : [ [1.35, 0.3], [1.0, 0.45], [0.72, 0.6] ];
     if (A.dual) { // v1.4 paradox: two-colour split aura
       layers.forEach(([s, a], i) => { for (const side of [-1, 1]) { ctx.save(); ctx.beginPath(); ctx.rect(side < 0 ? cx - 1e4 : cx, cy - 1e4, 1e4, 2e4); ctx.clip();
         flameShape(ctx, cx, cy, w*s, h*s, time*(1 + i*0.25)*(side < 0 ? 1 : -1), A.tongues, i*1.7 + (side < 0 ? 0 : 5), 0.65 + Math.min(tier, 10)*0.06);
