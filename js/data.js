@@ -1,6 +1,6 @@
 // GodK Bá Khí v1.0 — data: titles, tiers, bosses, i18n, formulas
 'use strict';
-const GAME_VERSION = '3.0.9';
+const GAME_VERSION = '3.0.10';
 const ASCEND_FROM = 30, ASCEND_K = 0.013, R1_END = 25, R1_HP = 0.96; // v1.11.2: gate 26+ = exactly v2.2 difficulty; only realm 1 (1–25) eased // v1.11: gates 1–200 = original difficulty; Boss Ascension + Transformation only from gate 201
 const FONT = "'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif";
 const SAVE_KEY = 'godk_ba_khi_save_v1';
@@ -1582,7 +1582,7 @@ const HVR = { m: 1000, u: 100, lose: 100, loseBig: 200, losePct: [0.1, 0.2], los
   // r = your level / their level. HP, ATK and DEF never change; only what a blow does: yours × r^3, theirs × r^-2, your crit chance × r^0.5, theirs × r^-0.7 (each with a floor and a ceiling)
   soft: 10,   /* added to both levels before comparing, so Lv 1 against Lv 3 is not a wall */
   gapP: [3, 0.005, 40], gapQ: [-2, 0.03, 40], gapC: [0.5, 0.25, 1.6], gapD: [-0.7, 0.2, 5],
-  encFill: 13, encAfk: 6.5, eliteLib: 0.25, pathFill: 5000, pathP: 36000, afkMax: 600, rushMin: 150 };     // encounter bar % per second while walking · AFK: slower, at most afkMax fights a day (~4 h)
+  encFill: 13, encAfk: 6.5, eliteLib: 0.25, pathFill: 5000, pathP: 36000, afkMax: 0, rushMin: 150 };     // encounter bar % per second while walking · AFK: slower. afkMax: AFK fights a day, 0 = no limit (v3.0.10, was 600)
 const HV_MOBS = {
   hm_sentinel: { id: 'hm_sentinel', en: 'Sentinel of the Wall', vi: 'Lính Gác Tường Thành', hue: 45, el: 'light' },
   hm_lantern: { id: 'hm_lantern', en: 'Lantern Cherub', vi: 'Tiểu Thiên Sứ Cầm Đèn', hue: 30, el: 'fire' },

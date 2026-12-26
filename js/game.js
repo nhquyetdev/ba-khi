@@ -966,10 +966,10 @@
     if (pool && long_ && me.moving) { H.enc = Math.min(100, H.enc + walked/HVR.pathFill*(rush ? 200 : 100));
       if (encHit(H.enc, dt, 0.5)) { H.enc = 0; if (report) closeModal(); startHvMob(); return; } }
     else if (pool && (me.moving || rush || (H.af && hvAfkLeft(H) > 0 && (!popup || report)))) { const sp = me.moving || rush ? HVR.encFill*(me.moving && rush ? 2 : 1) : HVR.encAfk; H.enc = Math.min(100, H.enc + sp*dt*Math.max(0.2, 1 - hvB('quiet') + hvB('lure')));
-      if (encHit(H.enc, dt)) { H.enc = 0; if (report) closeModal(); if (!me.moving && !rush) H.afkN++; startHvMob(); return; } }
+      if (encHit(H.enc, dt)) { H.enc = 0; if (report) closeModal(); if (!me.moving && !rush) H.afkN = (H.afkN || 0) + 1; startHvMob(); return; } }
     hvGauge(H); }
-  /* v2.45 fights that come to you while you stand still: HVR.afkMax a day. Walking into them has no limit */
-  function hvAfkLeft(H){ const day = new Date(Net.now()).toISOString().slice(0, 10); if (H.afkD !== day || H.afkN == null) { H.afkD = day; H.afkN = 0; } return HVR.afkMax - H.afkN; }
+  /* v2.45 fights that come to you while you stand still: HVR.afkMax a day (v3.0.10: 0 = no limit). Walking into them never had one */
+  function hvAfkLeft(H){ if (!HVR.afkMax) return Infinity; const day = new Date(Net.now()).toISOString().slice(0, 10); if (H.afkD !== day || H.afkN == null) { H.afkD = day; H.afkN = 0; } return HVR.afkMax - H.afkN; }
   const hvRushOk = () => !!(hvS().ever || {}).h_commander;
   function hvGauge(H){ const el = $('hvEnc'), m = Math.ceil(H.m), k = Math.max(0, Math.min(1, H.m/HVR.m)), enc = Math.round(H.enc), afl = hvAfkLeft(H), key = m + '|' + enc + '|' + H.af + '|' + (afl > 0) + '|' + H.bo + hvRushOk() + '|' + S.lang; if (el._k === key) return; el._k = key;
     setText($('hvMnum'), num(m)); setText($('hvMunit'), T('hvM')); $('hvMfill').style.width = k*100 + '%'; el.classList.toggle('low', k <= 0.3 && k > 0.1); el.classList.toggle('crit', k <= 0.1);
