@@ -5,7 +5,10 @@
   const cv = $('cv'), ctx = cv.getContext('2d');
   const mm = $('minimap'), mctx = mm.getContext('2d');
   let W = 0, H = 0, DPR = 1;
-  function resize(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  let sharp = 1, pfT = 0, pfN = 0, pfSlow = 0;   /* v2.22 */
+  function autoSharp(ms){ if (document.hidden || ms > 250) return; pfT += ms; pfN++; if (pfT < 2500) return; const avg = pfT/pfN; pfT = pfN = 0; pfSlow = avg > 28 ? pfSlow + 1 : 0;
+    if (pfSlow >= 2 && DPR > 1.01) { pfSlow = 0; sharp *= 0.8; resize(); } }   /* under ~35 fps for 5s: draw a bit less sharp, never below screen size 1x */
+  function resize(){ const d = Math.min(2, window.devicePixelRatio || 1); DPR = Math.max(Math.min(1, d), d*sharp); W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
   addEventListener('resize', resize); resize();
 
   // ---------------- Save ----------------
@@ -14,7 +17,9 @@
   let S;
   function migrate(o){ // v1.5 inserted 50 titles: convert old title numbers (saves without tv:2)
     if (o && !o.tv) { if (typeof o.t === 'number') o.t = OT(o.t); if (typeof o.best === 'number') o.best = OT(o.best); o.tv = 2; } return o; }
-  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); }
+  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); conq2421(); if (S.wingHQ) hidWing(0); }
+  /* v2.42.1 a zone boss felled before it counted still conquers its zone */
+  function conq2421(){ const e = (S.hv && S.hv.ever) || {}; for (const id in e) { const D = HV_BOSS[id], z = D && (D.final || D.conq); if (z && !(S.hvnZC || {})[z]) { S.hvnZC = S.hvnZC || {}; S.hvnZC[z] = 1; S.hvnConq = Object.keys(S.hvnZC).filter(z => z !== '6').length; /* v2.44 the hidden one never counts for the stair */ } } }
   function xeno2108(){ const X = S.xeno; if (!X) return; if (X.lv > XENO_LV_MAX) { S.comp = S.comp || {}; S.comp.xeno2108 = X.lv; X.lv = XENO_LV_MAX; S.xenoCapMsg = 1; } if (X.lv >= XENO_LV_MAX) X.xp = 0;
     if ((S.comp || {}).xeno2108 > XENO_LV_MAX && !S.comp.xenoE) { S.comp.xenoE = 1; const old = S.comp.xeno2108, E0 = S.E || 0, tgt = xenoCompE(E0, old); if (E0 < tgt) { S.comp.xenoEold = E0; S.E = Math.round(tgt); S.xenoCapMsg = 1; } } } // v2.10.11 compensation // v2.10.8: Xeno level capped at 60 (player decision; old level kept in S.comp)
   function reb2105(){ const H = S.hell; if (!H || S.mig2105) return; S.mig2105 = 1; H.cyc = H.cyc || 0; H.dead = {}; } // v2.10.5: old cycle strength removed; every boss alive again
@@ -32,31 +37,31 @@
     if (S.mig251) return; S.mig251 = 1; const top = MAX_TITLE + QUEEN_FLOOR; // 425 = floor 125 cleared
     if (S.t > top || S.best > top) { S.comp = { t: S.t, best: S.best, L: S.L, R: S.R, E: S.E, rate: S.transRate || 0, at: Net.now() };
       S.t = Math.min(S.t, S.queenDown ? top : top - 1); S.best = Math.min(S.best, top); S.L = Math.min(S.L, F.levelCap(S.t)); S.xp = 0; S.towerResetMsg = 1; } }
-  function save(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){} }
+  function save(){ try { markPos(); } catch(e){} try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){} }   /* v2.44.1 the first saves run before the world exists: no place to note yet */
   load();
   // v1.8 bestiary backfill: bosses of every gate you already passed count as encountered
   (() => { S.bestiary = S.bestiary || {}; if (S.bfill) return; for (let g = 1; g < Math.min(S.best, MAX_TITLE + 60); g++) { const id = bossFor(g).id; S.bestiary[id] = S.bestiary[id] || { k: 0, w: g >= MAX_TITLE ? 'tower' : 'gate' }; } S.bfill = 1; })();
   save();
   const T = k => (I18N[S.lang] || I18N.en)[k] || k;
   const tn = t => titleName(t, S.lang);
+  const htOf = p => Math.max(0, Math.min(HV_TITLES.length, (p && p.ht) | 0));                 // another player's Heaven title rank
+  const hvTitle = r => HV_TITLES[r - 1][S.lang === 'vi' ? 1 : 0];
+  const hvMark = (r, tag, cls) => `<${tag} class="hvT ${cls || ''}" style="--a:${HV_TITLES[r - 1][2]};--b:${HV_TITLES[r - 1][3]}">✦ ${esc(hvTitle(r))} ✦</${tag}>`;
+  const myHv = () => { const r = hvRank(S); return { ht: r, hl: r ? Math.floor((S.hv && S.hv.lv) || 1) : 0 }; };
 
   // ---------------- Audio (v1.2: js/audio.js) ----------------
   function ac(){ const a = AudioM.ensure(); AudioM.setMuted(S.muted); AudioM.setVol(S.vol); return a; }
   const tone = (...a) => AudioM.tone(...a);
   const snd = (name, synth) => () => { if (!AudioM.sfx(name)) synth(); };
+  const synth = (name, ...a) => HvSound.fx(name, ...a); /* v2.17.0 layered effects (audio2.js) */
   const sfx = {
-    lvl: snd('levelup', () => { tone(660, 0.15, 'triangle', 0.08); setTimeout(()=>tone(990, 0.2, 'triangle', 0.08), 70); }),
-    title: snd('title', () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(()=>tone(f, 0.6, 'triangle', 0.07), i*90)); tone(65, 1.2, 'sine', 0.3, 0.5); }),
-    hit: snd('hit', () => tone(180, 0.12, 'square', 0.05, 0.4)), hurt: snd('hurt', () => tone(90, 0.2, 'sawtooth', 0.08, 0.5)),
-    beat(){ tone(55, 0.25, 'sine', 0.3, 0.6); setTimeout(()=>tone(50, 0.25, 'sine', 0.22, 0.6), 180); },
-    win: snd('win', () => [392, 523, 659, 784].forEach((f, i) => setTimeout(()=>tone(f, 0.5, 'triangle', 0.08), i*120))),
-    lose: snd('lose', () => [300, 240, 180, 120].forEach((f, i) => setTimeout(()=>tone(f, 0.5, 'sawtooth', 0.05), i*160))),
-    transform: snd('transform', () => { tone(80, 1.2, 'sawtooth', 0.12, 3); setTimeout(()=>tone(160, 0.9, 'square', 0.06, 2), 200); }),
-    find: snd('find', () => [880, 1320].forEach((f, i) => setTimeout(()=>tone(f, 0.4, 'sine', 0.08), i*120))),
-    event: snd('event', () => [660, 880, 1100, 1320, 1760].forEach((f, i) => setTimeout(()=>tone(f, 0.5, 'sine', 0.07), i*80))),
-    rebirth: snd('rebirth', () => { [262, 330, 392, 523, 659, 784].forEach((f, i) => setTimeout(()=>tone(f, 0.9, 'triangle', 0.06), i*110)); tone(40, 2, 'sine', 0.3, 0.5); }),
+    lvl: snd('levelup', () => synth('lvl')), title: snd('title', () => synth('title')),
+    hit: (el, crit) => { if (!AudioM.sfx('hit')) synth('hit', el, crit); }, hurt: snd('hurt', () => synth('hurt')),
+    beat(){ synth('beat'); }, win: snd('win', () => synth('win')), lose: snd('lose', () => synth('lose')), transform: snd('transform', () => synth('transform')),
+    find: snd('find', () => synth('find')), roads: snd('roads', () => synth('roads')), chains: snd('chains', () => synth('chains')), wrath: snd('wrath', () => synth('wrath')), event: snd('event', () => synth('event')), rebirth: snd('rebirth', () => synth('rebirth')),
   };
   addEventListener('keydown', () => ac(), { once: true }); addEventListener('pointerdown', () => ac(), { once: true });
+  addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) synth('ui'); });
 
   // ---------------- World ----------------
   const DECOR = R.genDecor();
@@ -74,39 +79,55 @@
   let floaters = [];
 
   // ---------------- Input ----------------
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'e') interact(); });
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'e') interact();
+    if (scene === 'world' && !e.ctrlKey && !e.metaKey) { if (e.key === '+' || e.key === '=') setZoom(userZ()*1.2); else if (e.key === '-' || e.key === '_') setZoom(userZ()/1.2); } });
   addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
   // v2.10.15: a key held while the tab/window loses focus never gets its keyup → clear every held key (and the joystick) on blur / tab hide
-  const releaseAll = () => { for (const k in keys) keys[k] = false; if (typeof joy !== 'undefined' && joy.on) { joy.on = false; joy.dx = joy.dy = 0; try { showJoy(); } catch (e) {} } };
+  const releaseAll = () => { touches.clear(); pinch = null; for (const k in keys) keys[k] = false; if (typeof joy !== 'undefined' && joy.on) { joy.on = false; joy.dx = joy.dy = 0; try { showJoy(); } catch (e) {} } };
   addEventListener('blur', releaseAll); document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   const joy = { on: false, id: null, sx: 0, sy: 0, dx: 0, dy: 0 };
+  /* v2.33 zoom in on your character: wheel, two fingers, +/- keys or the buttons; remembered on this device */
+  const ZMAX = 1.75, userZ = () => Math.max(1, Math.min(ZMAX, +S.zm || 1)); let zQuick = 0, wheelAcc = 0, pinch = null; const touches = new Map();
+  function setZoom(v, keep = true){ S.zm = Math.round(Math.max(1, Math.min(ZMAX, v))*100)/100; zQuick = 0.6; if (keep) save(); zoomBtns(); }
+  function zoomBtns(){ const z = userZ(); $('zIn').disabled = z >= ZMAX; $('zOut').disabled = z <= 1; }
+  $('zIn').onclick = () => setZoom(userZ()*1.2); $('zOut').onclick = () => setZoom(userZ()/1.2); zoomBtns();
+  cv.addEventListener('wheel', e => { if (scene !== 'world') return; e.preventDefault(); wheelAcc += e.deltaY*(e.ctrlKey ? 8 : e.deltaMode === 1 ? 30 : 1);
+    if (Math.abs(wheelAcc) < 50) return; setZoom(userZ()*Math.pow(1.12, -Math.sign(wheelAcc))); wheelAcc = 0; }, { passive: false });
+  const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
   cv.addEventListener('pointerdown', e => {
     ac();
     if (scene !== 'world') return;
+    if (e.pointerType === 'touch') { touches.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touches.size === 2) { pinch = { d: spread(), z: userZ() }; joy.on = false; joy.dx = joy.dy = 0; showJoy(); return; } if (touches.size > 2) return; }
     const hit = pickPlayer(e.clientX, e.clientY); if (hit) { inspect(hit); return; }
     if (e.pointerType === 'touch' || e.pointerType === 'pen') { joy.on = true; joy.id = e.pointerId; joy.sx = e.clientX; joy.sy = e.clientY; joy.dx = joy.dy = 0; showJoy(); }
   });
-  cv.addEventListener('pointermove', e => { if (joy.on && e.pointerId === joy.id) { joy.dx = e.clientX - joy.sx; joy.dy = e.clientY - joy.sy; const m = Math.hypot(joy.dx, joy.dy); if (m > 60) { joy.dx *= 60/m; joy.dy *= 60/m; } showJoy(); } });
-  const endJoy = e => { if (e.pointerId === joy.id) { joy.on = false; joy.dx = joy.dy = 0; showJoy(); } };
+  cv.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) { touches.set(e.pointerId, [e.clientX, e.clientY]); if (pinch && touches.size === 2) { setZoom(pinch.z*spread()/pinch.d, false); return; } }
+    if (joy.on && e.pointerId === joy.id) { joy.dx = e.clientX - joy.sx; joy.dy = e.clientY - joy.sy; const m = Math.hypot(joy.dx, joy.dy); if (m > 60) { joy.dx *= 60/m; joy.dy *= 60/m; } showJoy(); } });
+  const endJoy = e => { touches.delete(e.pointerId); if (pinch && touches.size < 2) { pinch = null; save(); } if (e.pointerId === joy.id) { joy.on = false; joy.dx = joy.dy = 0; showJoy(); } };
   cv.addEventListener('pointerup', endJoy); cv.addEventListener('pointercancel', endJoy);
   function showJoy(){ const j = $('joy'); j.style.display = joy.on ? 'block' : 'none'; j.style.left = joy.sx + 'px'; j.style.top = joy.sy + 'px'; $('joyKnob').style.transform = `translate(${joy.dx}px,${joy.dy}px)`; }
 
   // ---------------- Helpers ----------------
   const mmss = ms => { const t = Math.max(0, Math.ceil(ms/1000)); return Math.floor(t/60) + ':' + String(t%60).padStart(2, '0'); };
   const numSt = () => S.numS === undefined ? 2 : S.numS; /* v2.11.6 damage-number style: 2 Stacked (default) · 0 Classic · 1 Scattered */
+  const num = n => String(Math.max(0, Math.floor(+n || 0)));   /* v2.45 Heaven levels and meters are always written out in full */
   const fmt = n => n >= 1e12 && S && S.numT ? (n/1e12).toFixed(2) + 'T' : n >= 1e9 ? (n/1e9).toFixed(2) + 'B' : n >= 1e6 ? (n/1e6).toFixed(2) + 'M' : n >= 1e4 ? (n/1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString();
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   function toast(msg, ms=2600){ const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = msg; $('toasts').appendChild(d); setTimeout(()=>d.classList.add('out'), ms); setTimeout(()=>d.remove(), ms + 600); }
+  function zoneTitle(name, top, small){ const el = $('zoneCard'); el.querySelector('.zTop').textContent = top || ''; el.querySelector('.zName').textContent = name; el.classList.toggle('small', !!small); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
   function titleCss(t){ const A = R.auraStyle(t); return A.rainbow ? 'rainbow' : ''; }
   function titleColor(t){ const A = R.auraStyle(t); if (A.void) return `hsl(${A.oh},100%,72%)`; return `hsl(${A.h},${Math.max(40, A.s)}%,${Math.min(80, Math.max(60, A.l))}%)`; }
   const myStats = () => { const s = F.stats(S.L, S.t, S.E, S.marks, S.shards, sanctBonus(S)), g = gearMult(S), x = xenoMult(S); // v2.1: Xeno levels; gear hook (off)
     return { hp: s.hp*g.hp*x, atk: s.atk*g.atk*x, def: s.def*g.def*x, crit: Math.min(0.95, s.crit + g.crit + xenoCrit(S)) }; };
   const buffOn = () => Net.now() < (S.buffUntil || 0); /* v2.12.2: every gameplay clock (events, buffs, cooldowns, daily gift) uses the server-corrected Net.now() — changing the device clock no longer skips cooldowns or summons events */
   const capped = () => S.L >= F.levelCap(S.t);
+  function inHv(){ return !!S.wing && hvnOn(me.x, me.y, S); }   /* v2.32 tower messages stay out of Heaven */
   const inWell = () => WELLS.some(([x, y]) => Math.hypot(me.x - x, me.y - y) < 70);
 
   // ---------------- Lobby ----------------
   function lobbyTexts(){
+    $('verNow').textContent = 'v' + GAME_VERSION;
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); });
     document.querySelectorAll('[data-ph]').forEach(el => { el.placeholder = T(el.dataset.ph); });
     $('langBtn').textContent = S.lang === 'vi' ? 'VI 🇻🇳' : 'EN 🇬🇧';
@@ -129,7 +150,7 @@
     const ok = await Net.join(code, meNet(), host);
     if (!ok) { toast(T('joinFail')); return; }
     scene = 'world'; $('lobby').style.display = 'none'; $('hud').style.display = 'block'; $('langBtn').style.display = 'none';
-    $('roomCode').textContent = '#' + code; refreshHUD(true); pushLB();
+    backToPlace(); hvFled(); $('roomCode').textContent = '#' + code; refreshHUD(true); pushLB();
     if (S.xenoCapMsg) { S.xenoCapMsg = 0; save(); setTimeout(() => modal(`<h2>🛸 ${T('xenoMaxT')}</h2><p>${esc(T('xenoMaxD'))}</p>${(S.comp || {}).xenoEold !== undefined ? `<p>${esc(T('xenoCompD').replace('{e}', fmt(S.E)))}</p>` : ''}<div class="row"><button class="btn gold" data-close>OK</button></div>`), 3200); }
     if (S.refundMsg) { S.refundMsg = 0; save(); setTimeout(() => modal(`<h2>⚖ ${T('refundT')}</h2><p>${esc(T('refundD').replace('{e}', fmt(REFUND_E)).replace('{d}', fmt(REFUND_DUST)))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 2600); }
     if (S.compMsg) { S.compMsg = 0; save(); setTimeout(() => toast('🎁 ' + T('gbComp').replace('{e}', fmt(S.compE || 0)), 9000), 3200); }
@@ -138,30 +159,48 @@
     if (S.towerResetMsg) { S.towerResetMsg = 0; save(); setTimeout(() => modal(`<h2>🗼</h2><p>${esc(T('towerReset'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`), 1500); }
     toast(`<b>${esc(T('room'))} #${esc(code)}</b><br><small>${esc(T('controls'))}</small>`, 5000);
   }
+  /* v2.44.1 where you stand goes into the save, so reloading the page no longer throws you out of Heaven in the middle of a run */
+  let backDone = false;
+  function markPos(){ if (scene === 'lobby' || !backDone || fly || rtr || strike || downfall || olyGo) return; const A = { x: Math.round(me.x), y: Math.round(me.y), h: room || onHvn() ? 1 : 0 };
+    if (room) { A.r = room.kind; if (room.back) A.b = [Math.round(room.back[0]), Math.round(room.back[1])]; if (inMaze()) A.m = { s: maze.seed0, c: maze.cur, e: [...maze.seen], p: maze.paint.solved ? 1 : 0, o: maze.doorOpen ? 1 : 0 }; } S.at = A; }
+  function backToPlace(){ if (backDone) return; backDone = true; if (S.hv && S.hv.fallP) { hvReset(); crownBanner(); return; } const A = S.at;   /* v3.0 closed while Heaven was falling */
+    if (!A || !Number.isFinite(A.x) || !Number.isFinite(A.y)) return; const high = !!(A.r || A.h);
+    if (high && !S.wing) return; if (high) hvS();
+    if (A.r === 'maze' && A.m) { mazeEnter(A.b || libDoor(), A.m.s); const M = A.m; M.e.forEach(i => maze.seen.add(i)); if (M.p) maze.paint.solved = true; if (M.o) maze.doorOpen = 1; if (maze.rooms.some(r => r.id === M.c)) { HVL.goto(maze, me, M.c, [A.x, A.y], null); if (!HVL.walk(maze, me.x, me.y)) HVL.settle(maze, me); room.ax = me.x; room.ay = me.y; mazeArrive(); } }
+    else if (A.r && HVN.rooms[A.r] && A.r !== 'maze') { room = { kind: A.r, back: A.b || hvnIsleAt(1, 1), armed: false, ax: A.x, ay: A.y }; me.x = A.x; me.y = A.y; }
+    else if (canStand(A.x, A.y, high)) { me.x = A.x; me.y = A.y; if (!high && Math.hypot(A.x, A.y) < 1) return; }
+    else if (high) [me.x, me.y] = hvnIsleAt(1, 1);   /* that ground is gone: the arrival isle, never out of Heaven */
+    cam.x = me.x; cam.y = me.y; hvLast = null; Net.sendMe(meNet(), true); }
+  addEventListener('pagehide', () => { if (scene !== 'lobby') save(); });
   $('leaveBtn').onclick = () => { Net.leave(); for (const k in others) delete others[k]; scene = 'lobby'; $('hud').style.display = 'none'; $('lobby').style.display = 'flex'; $('langBtn').style.display = ''; closeModal(); refreshRooms(); };
 
   // ---------------- Net glue ----------------
-  const meNet = () => ({ n: S.name, x: Math.round(me.x), y: Math.round(me.y), t: S.t, l: S.L, r: S.R, mv: me.moving ? 1 : 0, f: me.face, host: isHost ? 1 : 0, pw: S.pvpW, sk: S.sk, as: S.as, nk: S.nk, xl: (S.xeno || {}).lv || 0, hn: hornLv(), tl: tailOn() ? 1 : 0, pt: (S.hell || {}).pet || '', pl: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).lv || 0, pd: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).dup || 0 });
+  const meNet = () => ({ ...myHv(), n: S.name, x: Math.round(me.x), y: Math.round(me.y), t: S.t, l: S.L, r: S.R, mv: me.moving ? 1 : 0, f: me.face, host: isHost ? 1 : 0, pw: S.pvpW, sk: S.sk, as: S.as, nk: S.nk, xl: (S.xeno || {}).lv || 0, hn: hornLv(), tl: tailOn() ? 1 : 0, pt: (S.hell || {}).pet || '', pl: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).lv || 0, pd: (((S.hell || {}).pets || {})[(S.hell || {}).pet] || {}).dup || 0, wg: wingK() || '', wl: wingLevel(), wp: wpnOf(S), lf: Math.round(me.lift || 0) });
   Net.on('players', ps => {
     for (const id in ps) { const p = ps[id]; const o = others[id] || (others[id] = { x: p.x, y: p.y, fx: {}, phase: 0, seed: Math.random()*10 });
-      Object.assign(o, { tx: p.x, ty: p.y, t: p.t || 1, n: p.n || '?', l: p.l || 1, r: p.r || 0, mv: p.mv, f: p.f || 1, host: p.host, pw: p.pw || 0, sk: p.sk || 'classic', as: p.as || 'realm', nk: p.nk || 'none', xl: p.xl || 0 }); }
+      Object.assign(o, { ht: p.ht | 0, hl: +p.hl || 0, tx: p.x, ty: p.y, t: p.t || 1, n: p.n || '?', l: p.l || 1, r: p.r || 0, mv: p.mv, f: p.f || 1, host: p.host, pw: p.pw || 0, sk: p.sk || 'classic', as: p.as || 'realm', nk: p.nk || 'none', xl: p.xl || 0 });
+      Object.assign(o, { wg: R.WING_KINDS.includes(p.wg) ? p.wg : '', wl: p.wl | 0, hn: p.hn | 0, tl: p.tl ? 1 : 0, wpn: R.WPN_ART[p.wp] ? p.wp : '', lf: +p.lf || 0, pt: PETS[p.pt] ? p.pt : '', pl: p.pl | 0, pd: p.pd | 0 }); } /* v2.16: these were sent but never copied, so others had no wings and were invisible in Heaven */
     for (const id in others) if (!ps[id]) delete others[id];
     renderRoomList();
   });
   let lbData = [];
   Net.on('lb', arr => { lbData = arr; if (lbTab === 'world') renderLB(); });
   let lbBlock = false;
-  function pushLB(){ if (lbBlock) return; Net.pushLB({ n: S.name || '?', t: S.t, l: S.L, r: S.R, pl: Math.max(0, ...Object.values((S.hell || {}).pets || {}).map(p => p.lv || 0)), e: S.E, ph: Math.round((S.playSec || 0)/360)/10, tr: Math.round(transEff(S)), s: S.t*1e6 + S.L, nk: S.nk || 'none' }); }
+  function pushLB(){ if (lbBlock) return; const M = myHv(); Net.pushLB({ ...M, n: S.name || '?', t: S.t, l: S.L, r: S.R, pl: Math.max(0, ...Object.values((S.hell || {}).pets || {}).map(p => p.lv || 0)), e: S.E, ph: Math.round((S.playSec || 0)/360)/10, tr: Math.round(transEff(S)), s: M.ht*1e9 + S.t*1e6 + S.L, nk: S.nk || 'none' }); }
 
   // ---------------- HUD ----------------
   let lastHUD = '';
+  let hudT = null;
+  const setText = (el, v) => { if (el._v !== v) { el._v = v; el.textContent = v; } }, setHtml = (el, v) => { if (el._v !== v) { el._v = v; el.innerHTML = v; } }; /* write only on change */
   function refreshHUD(force){
     if (scene === 'lobby' && !force) return;
-    const key = [S.t, S.L, S.lang, S.R, capped()].join('|');
+    const ht = hvRank(S), key = [S.t, S.L, S.lang, S.R, capped(), ht].join('|');
     if (key !== lastHUD || force) {
       lastHUD = key;
-      const tEl = $('hTitle'); tEl.textContent = tn(S.t); tEl.style.color = titleColor(S.t); tEl.className = titleCss(S.t);
-      $('hTier').textContent = tierName(S.t, S.lang);
+      const tEl = $('hTitle'); tEl.textContent = ht ? '✦ ' + hvTitle(ht) + ' ✦' : tn(S.t); tEl.style.color = ht ? '' : titleColor(S.t); tEl.className = ht ? 'hvT' : titleCss(S.t); /* v2.26 */
+      if (ht) { tEl.style.setProperty('--a', HV_TITLES[ht - 1][2]); tEl.style.setProperty('--b', HV_TITLES[ht - 1][3]); }
+      if (hudT !== null && S.t > hudT) { const m_ = $('me'); m_.classList.remove('up'); void m_.offsetWidth; m_.classList.add('up'); } hudT = S.t; /* v2.17.0 flash on a new title */
+      $('hTier').textContent = ht ? tn(S.t) : tierName(S.t, S.lang);
       $('hName').textContent = S.name;
       $('hLv').textContent = `${T('level')} ${S.L}` + (S.R ? `  ·  ✦${fmtR(S.R)}` : '');
       $('btnRebirth').style.display = !S.trans && (S.best >= F.REBIRTH_MIN_TITLE || S.R > 0) ? '' : 'none';
@@ -172,35 +211,40 @@
     const need = F.xpNeed(S.L); const pct = capped() ? 100 : Math.min(100, S.xp/need*100);
     $('xpFill').style.width = pct + '%'; $('xpFill').classList.toggle('capped', capped());
     const rate = F.xpRate(S, me.moving, inWell(), buffOn()); R.lowFx = !!S.fxLow;
-    $('hRate').textContent = capped() ? '' : `${fmt(rate)} ${T('auraPerSec')} · ${inWell() ? T('well') : me.moving ? T('moving') : T('standing')}`;
-    const bl = (S.buffUntil || 0) - Net.now(); $('hBuff').style.display = bl > 0 ? 'block' : 'none'; if (bl > 0) $('hBuff').textContent = `⚡ ${T('buff')} · ${mmss(bl)}`;
+    setText($('hRate'), capped() ? '' : `${fmt(rate)} ${T('auraPerSec')} · ${inWell() ? T('well') : me.moving ? T('moving') : T('standing')}`);
+    const bl = (S.buffUntil || 0) - Net.now(); $('hBuff').style.display = bl > 0 ? 'block' : 'none'; if (bl > 0) setText($('hBuff'), `⚡ ${T('buff')} · ${mmss(bl)}`);
     const ev = eventAt(Net.now()); const evOpen = ev.active && S.buffEv !== ev.idx;
-    $('hEvent').innerHTML = evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Net.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Net.now())))}</span>`;
-    $('capMsg').style.display = capped() ? 'block' : 'none';
-    if (towerPaused()) { const cap = towerCapOf(S); $('capMsg').textContent = cap >= TOWER_TOP ? T('towerTopNow') : cap >= 140 && !(S.hell || {}).avici ? T('towerNeedAv') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) $('capMsg').textContent = `🗼 ${fl} · ${(TOWER_JAIL[fl] || {}).hudIco || EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) $('capMsg').textContent = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else $('capMsg').textContent = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Net.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
-    else $('capMsg').textContent = T('capReached');
+    setHtml($('hEvent'), evOpen ? `✨ ${esc(T('eventLeft').replace('{n}', ev.type[S.lang]).replace('{t}', mmss(ev.endsAt - Net.now())))}` : `<span class="muted">⏳ ${esc(T('eventNext').replace('{t}', mmss(ev.nextAt - Net.now())))}</span>`);
+    $('capMsg').style.display = capped() && !inHv() ? 'block' : 'none';
+    let capTxt = '';
+    if (towerPaused()) { const cap = towerCapOf(S); capTxt = cap >= TOWER_TOP ? (S.wing ? T('hvnCap2') : T('hvnCap')) : cap >= 140 && !(S.hell || {}).avici ? T('towerNeedAv') : cap > QUEEN_FLOOR || (S.hell || {}).cl ? T('towerNeedHall').replace('{n}', cap + 1) : T('towerPaused'); } else if (S.t >= MAX_TITLE) { const fl = queenOwed() ? QUEEN_FLOOR : towerFloor(S.t), bp = towerBossPas(fl, towerBoss(fl)); if (towerFloorEl(fl)) capTxt = `🗼 ${fl} · ${(TOWER_JAIL[fl] || {}).hudIco || EL_ICO[towerFloorEl(fl)]}`; else if (fl === QUEEN_FLOOR) capTxt = '✴ ' + T('towerNext').replace('{n}', fl).replace('{a}', S.lang === 'vi' ? QUEEN.vi : QUEEN.en) + ' · ' + T('qPassive'); else capTxt = (fl >= TOWER_NEW_FROM && fl <= HELL_TO ? '🔥 ' : '🗼 ') + T('towerNext').replace('{n}', fl).replace('{a}', towerAffixes(fl, Net.now()).map(a => a.ico + ' ' + a[S.lang]).join(' · ')) + (bp ? ' · 😈 ' + bp.pas.map(id => PASSIVES[id].ico).join('') + ' ' + ROMAN(bp.rank) : ''); }
+    else capTxt = T('capReached');
+    setText($('capMsg'), capTxt);
     const tg = scene === 'world' ? nearTarget() : null;
     $('gateBtn').style.display = tg ? 'block' : 'none';
     if (tg) { const hgB = tg.kind === 'hg' || tg.kind === 'hgLock' ? HELL_GATE.guards[tg.i].B() : null;
-      const lbl = tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'crack' ? T('crackLbl') : tg.kind === 'echo' ? `👻 ${T('echoFight')} · ${(S.bestiary || {})[echo.B.id] ? (S.lang === 'vi' ? echo.B.vi : echo.B.en) : '???'}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
-      $('gateBtn').style.borderColor = hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'echo' ? '#9fe0ff' : tg.kind === 'crack' ? '#9ab8ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
+      const lbl = tg.kind === 'skyw' ? '◐ ' + T('skyTurn') : tg.kind === 'wheel' ? (woodTurn && woodTurn.slow ? '◐ ' + T('skyHold') : woodNight(S) ? '☀ ' + T('wheelDay') : '☾ ' + T('wheelNight')) : tg.kind === 'hev' ? '✦ ' + T('hvEvLbl') : tg.kind === 'paint' ? '✦ ' + T('libPaint') : tg.kind === 'brz' ? `🕯 ${EL_ICO[AV_BRAZIERS[tg.i].el] || '☀🌑'}` : tg.kind === 'avici' ? `🕳 ${T('hgChallenge')} · ${AVICI[S.lang]}` : tg.kind === 'hreb' ? `☸ ${T('hellReb')}` : tg.kind === 'hall' ? `🔥 ${T('hgChallenge')} · ${tg.gd ? HALL_DUO[tg.i].guard[S.lang] : HELL_KINGS[HALLS[tg.i].king][S.lang]}` : tg.kind === 'altar' ? `🕯 ${T('altar')} (${ELEMENTS.reduce((a, e) => a + (hellS().souls[e] || 0), 0)})` : tg.kind === 'hseal' ? '🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')) : hgB ? (tg.kind === 'hg' ? '☠ ' : '🔒 ') + `${T('hgChallenge')} · ${hgB[S.lang]}` : tg.kind === 'hgDoor' ? '🔥 ' + T('hellEnter') : tg.kind === 'boss' ? '獄 ' + T('gateHint') : tg.kind === 'xeno' ? `🛸 ${T('xenoChallenge')} · ${XENO_BOSSES[tg.i][S.lang]}` : tg.kind === 'sanct' ? (sanctNM() ? `👁 ${T('sanctEnter')} · ${nmBoss(tg.sym)[S.lang]} · ${ROMAN(nmTier(S, tg.sym.id) + 1)}` : `⛩ ${T('sanctEnter')} · ${(sanctCursed() ? symbolBoss(tg.sym, 1) : tg.sym)[S.lang]}`) : tg.kind === 'mirror' ? `🪞 ${T('enterMirror')} · ${T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100))}` : tg.kind === 'exile' ? '⚔ ' + T('exileLbl') : tg.kind === 'hgate' ? '⛩ ' + T('hvnGate') : tg.kind === 'hboss' ? '✦ ' + (tg.id === 'h_unwritten' ? '???' : (R.HEAVEN_BOSSES.find(b => b.id === tg.id) || {})[S.lang]) : tg.kind === 'crack' ? T('crackLbl') : tg.kind === 'echo' ? `👻 ${T('echoFight')} · ${(S.bestiary || {})[echo.B.id] ? (S.lang === 'vi' ? echo.B.vi : echo.B.en) : '???'}` : tg.kind === 'roam' ? `☠ ${T('challengeRoam')} · ${S.lang === 'vi' ? tg.r.B.vi : tg.r.B.en}` : `⛩ ${T('enterRift')} · ${RIFT_RANKS[RIFTS[tg.i][2]][S.lang]}`; if ($('gateBtn').textContent !== lbl) $('gateBtn').textContent = lbl;
+      $('gateBtn').style.borderColor = tg.kind === 'skyw' ? '#e0b0ff' : tg.kind === 'wheel' ? (woodNight(S) ? '#ffd860' : '#9cc0ff') : tg.kind === 'hev' || tg.kind === 'paint' ? '#c9a0ff' : hgB || ['hall', 'altar', 'hseal', 'hreb', 'avici'].includes(tg.kind) || tg.kind === 'hgDoor' ? '#ff3020' : tg.kind === 'boss' || tg.kind === 'mirror' ? '#ff5060' : tg.kind === 'xeno' ? '#40f0ff' : tg.kind === 'roam' ? '#b060ff' : tg.kind === 'echo' ? '#9fe0ff' : tg.kind === 'exile' || tg.kind === 'hgate' || tg.kind === 'hboss' ? '#ffe08a' : tg.kind === 'crack' ? '#9ab8ff' : tg.kind === 'sanct' ? (sanctNM() ? '#ff1020' : sanctCursed() ? '#ff2a60' : '#ffd040') : RIFT_RANKS[RIFTS[tg.i][2]].c; }
   }
 
   let lbTab = 'room';
   $('tabRoom').onclick = () => { lbTab = 'room'; $('tabRoom').classList.add('on'); $('tabWorld').classList.remove('on'); renderRoomList(); };
   $('tabWorld').onclick = () => { lbTab = 'world'; $('tabWorld').classList.add('on'); $('tabRoom').classList.remove('on'); renderLB(); };
-  function rowHTML(id, n, t, isMe, extra){ return `<div class="lbRow${isMe ? ' me' : ''}" data-id="${esc(id)}"><span class="lbName">${esc(n)}${extra||''}</span><span class="lbTitle ${titleCss(t)}" style="color:${titleColor(t)}">${esc(tn(t))}</span></div>`; }
+  function rowHTML(id, n, t, isMe, extra, ht, hl){ return `<div class="lbRow${isMe ? ' me' : ''}" data-id="${esc(id)}"><span class="lbName">${esc(n)}${extra||''}${ht && hl ? ` <small class="hvLvTag">Lv ${num(hl)}</small>` : ''}</span>${ht ? hvMark(ht, 'span', 'lbTitle') : `<span class="lbTitle ${titleCss(t)}" style="color:${titleColor(t)}">${esc(tn(t))}</span>`}</div>`; }
+  /* v2.26 Heaven first (title, then Heaven level), everyone else by title and level */
+  const lbOrder = (a, b) => (htOf(b) - htOf(a)) || (htOf(a) ? ((+b.hl || 0) - (+a.hl || 0)) : 0) || (b.t - a.t) || ((b.l || 0) - (a.l || 0));
   function renderRoomList(){
     if (lbTab !== 'room') return;
-    const arr = [{ id: S.id, n: S.name, t: S.t, l: S.L, me: 1, host: isHost }].concat(Object.keys(others).map(id => Object.assign({ id }, others[id])));
-    arr.sort((a, b) => (b.t - a.t) || (b.l - a.l));
-    $('lbList').innerHTML = arr.map((p, i) => rowHTML(p.id, `${i+1}. ${p.n}`, p.t, p.me, p.host ? ' 👑' : '')).join('');
+    const arr = [Object.assign({ id: S.id, n: S.name, t: S.t, l: S.L, me: 1, host: isHost }, myHv())].concat(Object.keys(others).map(id => Object.assign({ id }, others[id])));
+    arr.sort(lbOrder);
+    $('lbList').innerHTML = arr.map((p, i) => rowHTML(p.id, `${i+1}. ${p.n}`, p.t, p.me, p.host ? ' 👑' : '', htOf(p), p.hl)).join('');
     bindRows();
   }
   function renderLB(){
-    const arr = lbData.slice(); if (!arr.find(x => x.id === S.id)) arr.push({ id: S.id, n: S.name, t: S.t, l: S.L, r: S.R });
-    arr.sort((a, b) => (b.t - a.t) || ((b.l||0) - (a.l||0)));
-    $('lbList').innerHTML = arr.slice(0, 50).map((p, i) => rowHTML(p.id, `${i+1}. ${p.n}`, p.t, p.id === S.id, (p.r ? ` <small class="rb">✦${fmtR(p.r)}</small>` : '') + (p.pl && petsUnlocked() ? ` <small class="rb" style="color:#ffb080">🐾${p.pl}</small>` : ''))).join('');
+    const mine = Object.assign({ id: S.id, n: S.name, t: S.t, l: S.L, r: S.R }, myHv());
+    const arr = lbData.map(x => x.id === S.id ? Object.assign({}, x, myHv()) : x); if (!arr.find(x => x.id === S.id)) arr.push(mine);
+    arr.sort(lbOrder);
+    $('lbList').innerHTML = arr.slice(0, 50).map((p, i) => rowHTML(p.id, `${i+1}. ${p.n}`, p.t, p.id === S.id, (p.r ? ` <small class="rb">✦${fmtR(p.r)}</small>` : '') + (p.pl && petsUnlocked() ? ` <small class="rb" style="color:#ffb080">🐾${p.pl}</small>` : ''), htOf(p), +p.hl || 0)).join('');
     bindRows();
   }
   function bindRows(){ document.querySelectorAll('.lbRow').forEach(r => r.onclick = () => { const id = r.dataset.id; if (id === S.id) return openStats();
@@ -215,8 +259,9 @@
     const behind = (p.t - S.t) >= 5;
     const lv = behind ? '????' : (p.l || '?');
     const canDuel = !p.offline && others[p.id] && scene === 'world';
-    modal(`<h2 class="${titleCss(p.t)}" style="color:${titleColor(p.t)}">${esc(tn(p.t))}</h2>
-      <div class="muted">${esc(tierName(p.t, S.lang))}</div>
+    const ht = htOf(p);
+    modal(`${ht ? hvMark(ht, 'h2') : `<h2 class="${titleCss(p.t)}" style="color:${titleColor(p.t)}">${esc(tn(p.t))}</h2>`}
+      <div class="muted">${ht ? esc(tn(p.t)) + (+p.hl ? ' · ' + T('hvLv') + ' ' + num(p.hl) : '') : esc(tierName(p.t, S.lang))}</div>
       <div class="big">${esc(p.n)}</div>${p.nk && p.nk !== 'none' ? `<div style="color:#ffd98a;font-style:italic">「${esc(byId(NICKS, p.nk)[S.lang])}」</div>` : ''}
       <table class="st"><tr><td>${T('level')}</td><td>${lv}</td></tr>
       <tr><td>${T('rebirths')}</td><td>${behind ? '????' : fmtR(p.r)}</td></tr>
@@ -228,9 +273,10 @@
     if (canDuel) $('duelBtn').onclick = () => { challenge(p.id); closeModal(); };
   }
   let prevRAF = null;
-  function previewChar(t, sk, as){ const c = $('prevCv'); if (!c) return; const x = c.getContext('2d'); const ch = { t, moving: false, fx: {}, face: 1, seed: 1, sk, as, horn: hornLv(), tail: tailOn() }; window.__prevCh = ch;
+  function previewChar(t, sk, as){ const c = $('prevCv'); if (!c) return; const x = c.getContext('2d'); const ch = { t, moving: false, fx: {}, face: 1, seed: 1, sk, as, horn: hornLv(), tail: tailOn(), wing: wingK(), wingLv: wingLevel(), wpn: wpnOf(S) }; window.__prevCh = ch;
     cancelAnimationFrame(prevRAF); const loop = () => { if (!document.body.contains(c)) return; x.clearRect(0, 0, c.width, c.height); x.fillStyle = '#0a0810'; x.fillRect(0, 0, c.width, c.height);
-      R.character(x, c.width/2, c.height - 28, 1.05, ch, time); prevRAF = requestAnimationFrame(loop); }; loop(); }
+      const fit = ch.wing && ch.wingLv >= 4 ? Math.min(1.05, (c.width/2 - 4)/152, (c.height - 34)/210) : 1.05;   /* v2.27.1 big wings shrink to fit the window */
+      try { x.save(); R.character(x, c.width/2, c.height - 28, fit, ch, time); x.restore(); } catch (e) { console.warn('preview', e); return; } prevRAF = requestAnimationFrame(loop); }; prevRAF = requestAnimationFrame(loop); }   /* v3.0.4 drawn from the next frame on: a picture that fails can never stop the window */
 
   function openStats(){
     const st = myStats();
@@ -348,10 +394,35 @@
   // ---------------- v1.3 Wardrobe & unlocks ----------------
   const COS = { aura: [AURA_SKINS, 'as', 'tabAura'], nick: [NICKS, 'nk', 'tabNick'], skin: [SKINS, 'sk', 'tabSkin'] };
   let wTab = 'skin', unlockT = 0;
+  /* v3.0 the two tabs that open after Deus */
+  const crownTabs = () => crowned(S) ? `<button data-wt="atk" class="${wTab === 'atk' ? 'on' : ''}">${T('tabAtk')}</button><button data-wt="wpn" class="${wTab === 'wpn' ? 'on' : ''}">${T('tabWpn')}</button>` : '';
+  function openCrown(){ const atk = wTab === 'atk', it = (id, nm, on, ok, pic) => `<button class="wItem${on ? ' on' : ''}${ok ? '' : ' lockedW spoil'}${pic ? ' wPic' : ''}" data-id="${id}" ${ok ? '' : 'disabled'}>${pic ? `<canvas width="88" height="88" data-wp="${ok ? id : ''}"></canvas>` : ''}<span><b>${ok ? esc(nm) : '???'}</b><small>${on ? '✔ ' + T('equipped') : ok ? T('equip') : T('lockedS')}</small></span></button>`;
+    modal(`<h2>${T('wardrobe')}</h2><canvas id="prevCv" width="420" height="230"></canvas><div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}">${T(COS[k][2])}</button>`).join('')}${S.wing ? `<button data-wt="wing">${T('tabWing')}</button>` : ''}${crownTabs()}</div><div class="wGrid">${atk ? ATK_FX.map(a => it(a.id, a[S.lang], akxOf(S) === a.id, akxGot(S, a.id))).sort((a, b) => a.includes('disabled') - b.includes('disabled')).join('') : it('', T('wpnNone'), !wpnOf(S), true, 1) + WEAPONS.map(w => it(w.id, w[S.lang], wpnOf(S) === w.id, wpnGot(S, w.id), 1)).sort((a, b) => a.includes('disabled') - b.includes('disabled')).join('')}</div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
+    document.querySelectorAll('[data-wp]').forEach(c => { const id = c.dataset.wp, x = c.getContext('2d'); if (!id) return; const A = R.WPN_ART[id], k = 84/Math.max(A.up + A.dn, A.w)*0.98; x.translate(44, 44); const a = A.mid === 0 ? 0.3 : 0.7, m = (A.up - A.dn)/2*k; R.wpnPut(x, id, -Math.sin(a)*m, Math.cos(a)*m, k, a); });
+    strikeShow(); document.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { wTab = b.dataset.wt; openWardrobe(); });
+    document.querySelectorAll('.wItem:not([disabled])').forEach(b => b.onclick = () => { const y = document.querySelector('.wGrid').scrollTop; S[atk ? 'akx' : 'wpn'] = b.dataset.id; save(); Net.sendMe(meNet(), true); openCrown(); document.querySelector('.wGrid').scrollTop = y; }); }
+  /* the little stage: you strike a straw target again and again */
+  function strikeShow(){ const c = $('prevCv'); if (!c) return; const x = c.getContext('2d'), W_ = c.width, H_ = c.height, fy = H_ - 26, ch = { t: S.t, moving: false, fx: {}, face: 1, seed: 1, sk: S.sk, as: S.as, horn: hornLv(), tail: tailOn(), wing: wingK(), wingLv: wingLevel(), wpn: wpnOf(S), atk: 0, auraDim: 0.6 }, f = { beams: [], pfx: [] }; let next = 0.5, t = 0, l0 = performance.now(), hurt = 0, n = 0; cancelAnimationFrame(prevRAF);
+    const loop = now => { if (!document.body.contains(c)) return; const dt = Math.min(0.05, (now - l0)/1000); l0 = now; t += dt; ch.atk = Math.max(0, ch.atk - dt*4); hurt = Math.max(0, hurt - dt*2.4); const id = akxOf(S); if (t > next) { n++; ch.atk = 1; f.beams.push({ from: 'L', life: 0.35, crit: n % 4 === 0 }); next = t + R.atkLife[id] + 0.75; hurt = 1.35; }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0c0917'; x.fillRect(0, 0, W_, H_); x.fillStyle = 'rgba(150,130,220,.13)'; x.beginPath(); x.ellipse(W_/2, fy + 6, W_*0.46, 17, 0, 0, 7); x.fill();
+      const tx = W_*0.77, k = Math.max(0, Math.min(1, hurt)), sw = Math.sin(t*22)*0.09*k; x.save(); x.translate(tx, fy); x.rotate(sw); x.lineJoin = 'round'; x.lineCap = 'round'; x.strokeStyle = '#1a1026'; x.lineWidth = 15; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -92); x.moveTo(-36, -74); x.lineTo(36, -74); x.stroke(); x.strokeStyle = '#8a6238'; x.lineWidth = 9; x.stroke(); x.lineWidth = 4; x.strokeStyle = '#1a1026'; x.fillStyle = '#d9b46a'; x.beginPath(); x.ellipse(0, -56, 23, 31, 0, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#e8c884'; x.beginPath(); x.arc(0, -106, 18, 0, 7); x.fill(); x.stroke(); x.strokeStyle = '#8a3a34'; x.lineWidth = 5; x.beginPath(); x.moveTo(-22, -64); x.lineTo(22, -64); x.moveTo(-21, -46); x.lineTo(21, -46); x.stroke(); x.restore();
+      try { R.character(x, W_*0.2, fy, ch.wing && ch.wingLv >= 4 ? 0.8 : 0.95, ch, time);
+      R.strikes(x, f, dt, time, () => id, () => ({ x0: W_*0.2 + 14, y0: fy - 48, x1: tx, y1: fy - 66, fy, S: 118, sc: 0.62, col: R.auraColor(S.t, time, null, ch.fx.A) })); f.beams = f.beams.filter(b => (b.life -= dt) > 0); x.save(); x.globalCompositeOperation = 'lighter'; for (const b of f.beams) { x.strokeStyle = R.auraColor(S.t, time, null, ch.fx.A); x.lineWidth = (b.crit ? 11 : 6)*b.life/0.35; x.beginPath(); x.moveTo(W_*0.2 + 14, fy - 48); for (let i = 1; i <= 8; i++) x.lineTo(W_*0.2 + 14 + (tx - W_*0.2 - 14)*i/8, fy - 48 - 18*i/8 + (i < 8 ? (Math.random() - 0.5)*16 : 0)); x.stroke(); x.lineWidth *= 0.35; x.strokeStyle = '#fff'; x.stroke(); } x.restore(); } catch (e) { console.warn('preview', e); return; }
+      prevRAF = requestAnimationFrame(loop); }; prevRAF = requestAnimationFrame(loop); }
   function openWardrobe(){
+    if (wTab === 'wing' && !S.wing) wTab = 'skin';
+    if (wTab === 'atk' || wTab === 'wpn') { if (crowned(S)) { openCrown(); return; } wTab = 'skin'; }
+    if (wTab === 'wing') { const g = S.wing.got || [S.wing.k]; /* v2.13 */
+      const lv = wingLevel(), one = R.WING_ONE[S.wing.k], pips = one ? '✦' : [1, 2, 3, 4, 5].map(i => i <= lv ? '◆' : '◇').join(' '), next = one || lv >= 5 ? '' : T('wingNext');
+      modal(`<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="300" height="244"></canvas><div style="text-align:center;color:#ffe9a0;letter-spacing:3px">${pips}</div>${next ? `<p class="muted" style="text-align:center;margin:2px 0 6px">${next}</p>` : ''}<div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}">${T(COS[k][2])}</button>`).join('')}<button data-wt="wing" class="on">${T('tabWing')}</button>${crownTabs()}</div>
+        <div class="wGrid">${g.map(k => `<button class="wItem${S.wing.k === k ? ' on' : ''}" data-wk="${k}"><b>${esc((WING_NAMES[k] || {})[S.lang] || k)}</b><small>${S.wing.k === k ? '✔ ' + T('equipped') : T('equip')}</small></button>`).join('')}</div>
+        <div class="row"><button class="btn" id="tgWing">🪽 ${T('wingShow')}: ${S.wing.on === 0 ? T('dOff') : T('dOn')}</button><button class="btn" data-close>${T('close')}</button></div>`);
+      previewChar(S.t, S.sk, S.as); document.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { wTab = b.dataset.wt; openWardrobe(); });
+      document.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => { S.wing.k = b.dataset.wk; save(); Net.sendMe(meNet(), true); openWardrobe(); });
+      $('tgWing').onclick = () => { S.wing.on = S.wing.on === 0 ? 1 : 0; save(); Net.sendMe(meNet(), true); openWardrobe(); }; return; }
     const [list, key] = COS[wTab];
-    let h = `<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="220" height="210"></canvas>
-      <div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}" class="${k === wTab ? 'on' : ''}">${T(COS[k][2])}</button>`).join('')}</div><div class="wGrid">`;
+    let h = `<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="${S.wing ? 300 : 220}" height="${S.wing ? 244 : 210}"></canvas>
+      <div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}" class="${k === wTab ? 'on' : ''}">${T(COS[k][2])}</button>`).join('')}${S.wing ? `<button data-wt="wing">${T('tabWing')}</button>` : ''}${crownTabs()}</div><div class="wGrid">`;
     for (const it of list) { const ok = reqMet(S, it.req), on = S[key] === it.id; const [c, v] = reqProgress(S, it.req); if (it.secret && !ok) continue; // v2.10.10 secrets stay invisible
       // v1.7 no spoilers: title-locked items beyond your current realm and the final-boss reward show as ???
       const k0 = it.req[0], hide = !ok && (k0 === 'finalWins' || (k0 === 'best' && tierOf(it.req[1]) > tierOf(S.best)));
@@ -367,17 +438,43 @@
   }
   $('btnWardrobe').onclick = openWardrobe;
   // ---------------- v1.8 Bestiary ----------------
-  const WHERE = { hall: 'hellName', hmob: 'hellName', hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', echo: 'whereEcho', mirror: 'whereMirror', final: 'whereFinal' };
+  const WHERE = { hall: 'hellName', hmob: 'hellName', hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', echo: 'whereEcho', exile: 'whereExile', mirror: 'whereMirror', final: 'whereFinal' };
   function drawBossThumb(c, B, t){ const x = c.getContext('2d'), W_ = c.width, H_ = c.height; x.fillStyle = '#0a0710'; x.fillRect(0, 0, W_, H_);
     if (B.id === 'mirrorself' || B.id === 'finalmirror') { R.character(x, W_/2, H_ - 14, H_/130, { t: B.id === 'finalmirror' ? MAX_TITLE : S.t, sk: S.sk, face: -1, fx: {}, mirror: true, seed: 3 }, t); return; }
     const sz = H_*0.72; x.save(); R.bossAura(x, W_/2, H_ - 10, sz, t, 4, 0); x.restore(); R.boss(x, B.id, W_/2, H_ - 10, sz, t, { hue: B.hue, hurt: 0, atk: 0, g: 100, target: [-200, -40], fx: {} }); }
-  let bRAF = null;
+  let bRAF = null, bTab = 'mon';
+  /* v2.33 second tab: the house tales you have met. It only shows once there is one (no spoilers before Heaven) */
+  const dexMet = () => { const be = S.bestiary || {}; return HV_DEX.some(z => z.mobs.concat(z.boss).some(id => be[id])); }, dexHas = k => k === 'hv' ? dexMet() : Object.keys(S.hvTales || {}).length > 0;
+  const bTabs = () => dexHas('hv') || dexHas('tales') ? `<div class="gTabs tabs">${[['mon', 'bTabMon'], ['hv', 'bTabHv'], ['tales', 'bTabTales']].filter(([k]) => k === 'mon' || dexHas(k)).map(([k, l]) => `<button data-bt="${k}" class="${bTab === k ? 'on' : ''}">${T(l)}</button>`).join('')}</div>` : '';
+  const wireTabs = () => document.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { bTab = b.dataset.bt; openBestiary(); });
+  function openTales(){ const i = S.lang === 'vi' ? 1 : 0, mine = S.hvTales || {}; let found = 0, seen = 0, all = 0, rows = '';
+    for (const E of HV_EV) { const got = mine[E[0]], ends = E[3].map((c, n) => c.skip ? null : { c, o: c.slice(3).map((o, k) => [o, n + '.' + k]) }).filter(Boolean); ends.forEach(x => all += x.o.length); if (!got) continue; found++;
+      rows += `<div class="gItem tlRow"><b>${esc(E[1][i])}</b>${HV_STORY[E[0]] ? `<p>${esc(HV_STORY[E[0]][i])}</p>` : ''}${ends.map(({ c, o }) => { const had = o.filter(([, k]) => got.includes(k)); seen += had.length;
+        return `<div class="tlEnd${had.length ? '' : ' unk'}"><b>${esc(c[i])}</b> · ${had.map(([out]) => esc(out[2 + i])).concat(Array(o.length - had.length).fill('???')).join(' / ')}</div>`; }).join('')}</div>`; }
+    modal(`<h2>📖 ${T('bestiary')}</h2>${bTabs()}<div class="muted">${T('tlFound').replace('{a}', found).replace('{b}', HV_EV.length).replace('{c}', seen).replace('{d}', all)}</div><div class="gList">${rows}<div>${'<span class="tlUnk">???</span>'.repeat(HV_EV.length - found)}</div></div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`); wireTabs(); }
+  /* v2.46 Heaven's own pages: one region at a time. What you have not met stays a question mark, a region you have not set foot in keeps its name to itself */
+  let dexZ = 0;
+  function dexOf(id){ const M = HV_MOBS[id]; if (M) return Object.assign({ hv: M.elite ? 1 : 0 }, M); const B = R.HEAVEN_BOSSES.find(b => b.id === id) || {}; return { id, en: B.en, vi: B.vi, hue: 45, el: B.el, hv: 2 }; }
+  function dexThumb(c, B, t){ const x = c.getContext('2d'), W_ = c.width, H_ = c.height, col = EL_COL[B.el] || '#ffe0a0', [bw, bh] = (R.bossBox && R.bossBox[B.id]) || [1.3, 3.1], sz = Math.min(H_*0.86/bh, W_*0.46/bw); x.clearRect(0, 0, W_, H_);
+    const g = x.createRadialGradient(W_/2, H_*0.52, 4, W_/2, H_*0.52, H_*0.7); g.addColorStop(0, col + '66'); g.addColorStop(0.55, '#2a1f48'); g.addColorStop(1, '#120c20'); x.fillStyle = g; x.fillRect(0, 0, W_, H_); x.save(); x.beginPath(); x.rect(0, 0, W_, H_); x.clip(); x.translate(W_/2, H_*0.94);
+    try { R.boss(x, B.id, 0, 0, sz, t, { hue: B.hue, hurt: 0, atk: 0, g: 100, target: [-200, -40], fx: {} }); } catch(e){} x.restore(); }
+  function openDex(){ const be = S.bestiary || {}, has = z => z.mobs.concat(z.boss).filter(id => be[id]).length; if (!has(HV_DEX[dexZ])) dexZ = Math.max(0, HV_DEX.findIndex(has)); const Z = HV_DEX[dexZ], ids = Z.mobs.concat(Z.boss), all = HV_DEX.reduce((a, z) => a + z.mobs.length + z.boss.length, 0), got = HV_DEX.reduce((a, z) => a + has(z), 0);
+    modal(`<h2>${T('bestiary')}</h2>${bTabs()}<div class="muted">${T('bDiscovered').replace('{a}', got).replace('{b}', all)}</div><div class="cxRow">${HV_DEX.map((z, i) => { const n = has(z), m = z.mobs.length + z.boss.length; return `<button class="cxChip dexZ${n >= m ? ' done' : ''}${i === dexZ ? ' on' : ''}" data-dz="${i}" ${n ? '' : 'disabled'}>${n ? esc(T(z.k)) : '???'} <b>${n}/${m}</b></button>`; }).join('')}</div>
+      <div class="bGrid">${ids.map(id => { const e = be[id], B = dexOf(id); return `<button class="bItem dex${B.hv}${e ? '' : ' unk'}" data-di="${id}" ${e ? '' : 'disabled'}>${e ? '<canvas width="96" height="96"></canvas>' : '<div class="dexQ">?</div>'}<b>${e ? esc(B[S.lang]) : '???'}</b>${e ? `<small>× ${e.k}</small>` : ''}</button>`; }).join('')}</div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`); wireTabs();
+    document.querySelectorAll('[data-dz]').forEach(b => b.onclick = () => { dexZ = +b.dataset.dz; openDex(); });
+    const todo = [...document.querySelectorAll('[data-di]:not([disabled])')]; todo.forEach(el => el.onclick = () => dexPage(el.dataset.di)); const step = () => { const t0 = performance.now(); while (todo.length && performance.now() - t0 < 12) { const el = todo.shift(), c = el.querySelector('canvas'); if (document.body.contains(c)) dexThumb(c, dexOf(el.dataset.di), 1.3); } if (todo.length) requestAnimationFrame(step); }; step(); }
+  function dexPage(id){ const B = dexOf(id), e = S.bestiary[id], z = HV_DEX.find(q => q.mobs.includes(id) || q.boss.includes(id));
+    modal(`<h2 style="color:${EL_COL[B.el] || '#ffe0a0'}">${esc(B[S.lang])}</h2><canvas id="bCv" width="320" height="320" style="display:block;margin:6px auto;border-radius:12px"></canvas>
+      <table class="st"><tr><td>${T('bKills').replace(': {n}', '')}</td><td>${e.k}</td></tr><tr><td>${T('bWhere')}</td><td>${esc(T(z.k))}</td></tr></table><div class="row"><button class="btn" id="bBack">‹ ${T('bestiary')}</button><button class="btn" data-close>${T('close')}</button></div>`);
+    $('bBack').onclick = openDex; const c = $('bCv'); cancelAnimationFrame(bRAF); const loop = () => { if (!document.body.contains(c)) return; dexThumb(c, B, time); bRAF = requestAnimationFrame(loop); }; loop(); }
   function openBestiary(){
+    if (bTab === 'hv' && dexMet()) return openDex();
+    if (bTab === 'tales' && Object.keys(S.hvTales || {}).length) return openTales();
     const list = bestiaryList(), be = S.bestiary || {}, found = list.filter(b => be[b.id]).length;
-    let h = `<h2>📖 ${T('bestiary')}</h2><div class="muted">${T('bDiscovered').replace('{a}', found).replace('{b}', list.length)}</div>`;
+    let h = `<h2>📖 ${T('bestiary')}</h2>${bTabs()}<div class="muted">${T('bDiscovered').replace('{a}', found).replace('{b}', list.length)}</div>`;
     h += '<div class="cxRow">' + CODEX_CATS.map(c => { const [a, b] = codexProg(S, c.id), met = codexIds(c).some(i => be[i]); return `<span class="cxChip${a >= b ? ' done' : ''}">${met ? c.ico + ' ' + esc(c[S.lang]) : '❔ ???'} <b>${a}/${b}</b>${a >= b ? ' ✓' : ''}</span>`; }).join('') + '</div><div class="bGrid">'; /* v2.12.6 conquest by group */
     list.forEach((B, i) => { const e = be[B.id]; h += `<button class="bItem${e ? '' : ' unk'}" data-bi="${i}" ${e ? '' : 'disabled'}><canvas width="96" height="96"></canvas><b>${e ? esc(B[S.lang]) : '???'}</b>${e ? `<small>⚔ ${e.k}</small>` : ''}</button>`; });
-    h += `</div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`; modal(h);
+    h += `</div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`; modal(h); wireTabs();
     document.querySelectorAll('.bItem').forEach(el => { const B = list[+el.dataset.bi], c = el.querySelector('canvas');
       if (be[B.id]) drawBossThumb(c, B, 1.3); else { const x = c.getContext('2d'); drawBossThumb(c, B, 1.3); x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#000'; x.fillRect(0, 0, 96, 96); x.globalCompositeOperation = 'source-over'; x.fillStyle = '#5a5070'; x.font = `900 34px ${FONT}`; x.textAlign = 'center'; x.fillText('?', 48, 60); }
       if (be[B.id]) el.onclick = () => openBossPage(B); });
@@ -426,7 +523,7 @@
     if (capped()) { if (scene === 'world') tryAutoBreak(); return; }
     const L0 = S.L; addXP(F.xpRate(S, me.moving, inWell(), buffOn()) * dt, scene === 'world');
     if (S.L !== L0) { sfx.lvl(); floaters.push({ x: me.x, y: me.y, txt: `${T('level')} ${S.L}`, c: '#9ff', life: 1.2 });
-      if (capped() && S.t >= S.best) toast('⚠ ' + T('capReached')); }
+      if (capped() && S.t >= S.best && !inHv()) toast('⚠ ' + T('capReached')); }
   }
   // v2.2: every source of aura (moving, rifts, roamers, sanctum…) flows through here. Hitting the level cap of a gate you
   // have ALREADY conquered no longer wastes the rest: the gate shatters on the spot and the aura keeps flowing into the next title.
@@ -438,7 +535,7 @@
     }
     if (autoTitle && capped() && S.t < S.best) S.t++;
     if (capped()) S.xp = 0;
-    if (S.t !== t0) { if (S.catchupFx) { if (Net.now() - skipToastT > 4000) { skipToastT = Net.now(); toast('💥 ' + T('gateSkip') + (S.t - t0 > 1 ? ` ×${S.t - t0}` : '')); } titleFx(t0, false); } else titleQuiet(); }
+    if (S.t !== t0) { if (S.catchupFx) { if (!inHv() && Net.now() - skipToastT > 4000) { skipToastT = Net.now(); toast('💥 ' + T('gateSkip') + (S.t - t0 > 1 ? ` ×${S.t - t0}` : '')); } titleFx(t0, false); } else titleQuiet(); }
     return ups;
   }
   function titleUp(fromGate){
@@ -456,7 +553,7 @@
   function tryAutoBreak(){
     if (S.t >= S.best || !capped()) return;
     if (!S.catchupFx) { S.t += 1; S.xp = 0; titleQuiet(); return; } // v2.2: quiet by default (no banner storm after rebirth)
-    if (Net.now() - skipToastT > 4000) { skipToastT = Net.now(); toast('💥 ' + T('gateSkip')); }
+    if (!inHv() && Net.now() - skipToastT > 4000) { skipToastT = Net.now(); toast('💥 ' + T('gateSkip')); }
     titleUp(false);
   }
   // v2.2: re-passing already-conquered gates is silent; ONE banner when you are back at your highest title (Settings can restore the old effects)
@@ -471,6 +568,16 @@
   function queenOwed(){ return S.t >= MAX_TITLE && towerFloor(S.t) > QUEEN_FLOOR && !S.queenDown; } // v2.4.1: climbed past 125 before v2.4 → the Empress still blocks the gate (no rollback)
   const hgDown = i => !!(S.hg || [])[i];
   function nearTarget(){
+    if (fly) return null;
+    if (onHvn() && room) { for (const [id, x, y, reach] of HVN.rooms[room.kind].boss || []) { const R0 = HVN.rooms[room.kind]; if (hvS().kills[id]) continue; if (Math.hypot(me.x - R0.x - x, me.y - R0.y - y) < (reach || 300)) return { kind: 'hboss', id }; }
+      if (inMaze() && maze.cur === maze.ids.paint && !maze.paint.solved) { const r = maze.rooms[maze.cur]; for (let i = 0; i < 4; i++) if (Math.hypot(me.x - maze.paint.xs[i], me.y - (r.y0 + 90)) < 150) return { kind: 'paint', i }; }
+      const h = hvHouse(); return h && !h.done && !h.aller && Math.hypot(me.x - h.x, me.y - h.y) < 200 ? { kind: 'hev', id: h.id, key: h.key } : null; } /* v2.13.8 · v2.27 */
+    if (onHvn()) { const st = hvS().still || {}; for (let i = 0; i < WOOD_WHEELS.length; i++) { const [ci, dx, dy] = WOOD_WHEELS[i], [x, y] = woodWorld(WOOD[ci].x + dx, WOOD[ci].y + dy); const far = Math.hypot(me.x - x, me.y - y); if (!st[i] && far < 500 && !(!woodTurn && HVN.zones[1].boss.some(([id, bx, by]) => { const [qx, qy] = hvnPt(HVN.zones[1], bx, by), d = Math.hypot(me.x - qx, me.y - qy); return d < far && d < giantReach(id) && !hvS().kills[id] && hvBossShown(id, S); }))) return woodTurn && (woodTurn.hold || woodTurn.miss) ? null : { kind: 'wheel', i }; } }
+    if (onHvn() && skyOnIsle(me.x, me.y) && skyRun(S)) { if (skyTurn) return null; if (!skyDone(S)) for (let i = 0; i < 5; i++) { const [x, y] = woodWorld(...SKY_WHEEL[i]); if (Math.hypot(me.x - x, me.y - y) < 380) return { kind: 'skyw', i }; } }
+    if (onHvn()) { const z6 = hvnZone(6), [gx, gy] = hvnPt(z6, 0, GATE_DOOR[1] + 160); if (!hvnStairOpen(S) && (hvS().kills.h_seraphim || !hvBossShown('h_seraphim', S)) && Math.hypot(me.x - gx, me.y - gy) < 260) return { kind: 'hgate' }; // v2.13.1
+      for (const z of HVN.zones) for (const [id, dx, dy] of z.boss) { const [bx, by] = hvnPt(z, dx, dy); if (hvS().kills[id] || !hvBossShown(id, S)) continue; if (Math.hypot(me.x - bx, me.y - by) < giantReach(id)) return { kind: 'hboss', id }; }
+      { const [tx, ty] = [HVN.x + HVN.top.dx, HVN.y + HVN.top.dy - 300]; if (!gone(HVN.top.boss) && Math.hypot(me.x - tx, me.y - ty) < giantReach(HVN.top.boss)) return { kind: 'hboss', id: HVN.top.boss }; } return null; }
+    if (S.best >= HVN.need && !S.wing && Math.hypot(me.x - EXILE.x, me.y - EXILE.y) < 170) return { kind: 'exile' };
     if (capped() && !towerPaused() && Math.hypot(me.x - GATE.x, me.y - GATE.y) < 170) return { kind: 'boss' };
     if (Net.now() >= (S.mirrorCD || 0) && Math.hypot(me.x - MIRROR_GATE.x, me.y - MIRROR_GATE.y) < 130) return { kind: 'mirror' };
     if (onHell()) { const H = hellS(); // v2.7 Map 3
@@ -498,11 +605,326 @@
   function interact(){
     if (scene !== 'world') return;
     const tg = nearTarget(); if (!tg) return;
+    if (tg.kind === 'hev') return hvEvOpen(tg.id, tg.key);
+    if (tg.kind === 'wheel') return woodSpin(tg.i); if (tg.kind === 'skyw') return skySpin(tg.i);
+    if (tg.kind === 'paint') { const v = HVL.pick(maze, tg.i); if (v === 'open') { synth('libOpen'); flash('#d0fff0', 0.4); me.shake = Math.max(me.shake || 0, 5); } else if (v === 'wrong') { synth('lock'); flash('#201030', 0.5); me.shake = Math.max(me.shake || 0, 6); } else synth('lock'); return; }
     if (tg.kind === 'hall') return startHall(tg.i, tg.gd); if (tg.kind === 'avici') return startAvici(); if (tg.kind === 'brz') return lightBrazier(tg.i); if (tg.kind === 'aviLock') return toast('🔒 ' + T('avLock'), 4000); if (tg.kind === 'altar') return openAltar(); if (tg.kind === 'hreb') return openWheel(); if (tg.kind === 'hseal') return toast('🔒 ' + (hellS().cl >= HELL.halls - 1 ? T('avLock') : T('hallSealed')), 4000);
     if (tg.kind === 'hg') return startHG(tg.i); if (tg.kind === 'hgLock') return toast('🔒 ' + T('hgLocked'), 4000); if (tg.kind === 'hgDoor') return hellEnter();
-    if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else if (tg.kind === 'echo') startEcho(); else if (tg.kind === 'crack') modal(`<h2>🌌</h2><p style="white-space:pre-line">${esc(T('crackD'))}</p><div class="row"><button class="btn" data-close>OK</button></div>`); else startRift(tg.i);
+    if (tg.kind === 'boss') startBoss(); else if (tg.kind === 'xeno') startXeno(tg.i); else if (tg.kind === 'sanct') startSanct(tg.sym); else if (tg.kind === 'mirror') startMirror(); else if (tg.kind === 'roam') startRoam(tg.r); else if (tg.kind === 'echo') startEcho(); else if (tg.kind === 'exile') startExile(); else if (tg.kind === 'hgate') modal(`<h2>⛩ ${T('hvnGate')}</h2><p style="white-space:pre-line">${esc(T('hvnGateLock').replace('{n}', S.hvnConq || 0).replace('{m}', HVN.conqNeed))}</p><div class="row"><button class="btn" data-close>OK</button></div>`);
+    else if (tg.kind === 'hboss') { const D = HV_BOSS[tg.id], H = hvS(), B = tg.id === 'h_unwritten' && !H.kills[tg.id] ? { en: '???', vi: '???' } : R.HEAVEN_BOSSES.find(b => b.id === tg.id) || {};
+      if (!D) { modal(`<h2>✦ ${esc(B[S.lang] || '')}</h2><p>${esc(T('hvnBossSoon'))}</p><div class="row">${TESTER ? '<button class="btn red" id="hvTry">TEST fight</button>' : ''}<button class="btn" data-close>OK</button></div>`); if (TESTER) $('hvTry').onclick = () => { closeModal(); startHvBoss(tg.id, true); }; }
+      else if (H.kills[tg.id]) modal(`<h2>✦ ${esc(B[S.lang] || '')}</h2><p class="muted">${esc(T('hvFallen'))}</p><div class="row"><button class="btn" data-close>OK</button></div>`);
+      else { modal(`<h2>✦ ${esc(B[S.lang] || '')}</h2><p><b>${T('hvBossLv').replace('{n}', tg.id === 'h_unwritten' ? '???' : num(D.lv))}</b></p><div class="row"><button class="btn red" id="hvGo">${T('hvFight')}</button><button class="btn" data-close>${T('close')}</button></div>`);
+        $('hvGo').onclick = () => { closeModal(); startHvBoss(tg.id); }; } } else if (tg.kind === 'crack') modal(`<h2>🌌</h2><p style="white-space:pre-line">${esc(T('crackD'))}</p><div class="row"><button class="btn" data-close>OK</button></div>`); else startRift(tg.i);
   }
   $('gateBtn').onclick = interact;
+  /* v2.14.0 test mode: only on a local copy (localhost / 127.0.0.1 / a file) or when config.js sets window.GODK_TEST = true and the page comes from a computer in your own network (to test on a phone). v3.0.1 a public address never has it, whatever config.js says */
+  const TESTER = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || (window.GODK_TEST === true && /^(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(location.hostname));
+  window.GODK_TESTER = TESTER; let tWin = false; /* tester: win every Heaven fight instantly (not saved) */
+  $('hvnTest').onclick = () => { const H = hvS(); const b = (k, l) => `<button class="btn" data-tk="${k}">${l}</button>`;
+    modal(`<h2>TEST</h2><p class="muted">Heaven Lv ${Math.floor(H.lv)} · base ${Math.floor(H.base)} · ${Math.ceil(H.m)} m</p><div class="row" style="flex-wrap:wrap;gap:6px">
+      <input id="tLv" type="number" min="1" value="${Math.floor(H.lv)}" style="width:110px"> ${b('lv', 'Set Lv')} ${b('m', '+1000 m')} ${b('win', 'Instant win: ' + (tWin ? 'ON' : 'off'))} ${b('end', 'End run now')} ${b('boss', 'Respawn bosses')}
+      ${b('br', 'Bridge: ' + (S.hvnBridge ? 'mended' : 'broken'))} ${b('thr', 'Go: Threshold')} ${b('city', 'Go: Holy City')} ${b('isle', 'Go: Hidden isle')} ${b('tree', 'Go: World Tree')} ${b('wood', 'Go: Sun-Moon wood')} ${b('flip', 'Flip day/night')} ${b('bars', 'Lift / drop the two new bars')} ${b('bow', 'Rainbow: tree felled, wheels free')} ${b('bow3', 'Go: Broken Sky (new riddle)')} ${b('sky1', 'Riddle: one step')} ${b('sky9', 'Riddle: solved')} ${b('hid', 'Hidden five: all but the last')} ${b('pil0', 'Start zone: lantern trail')} ${b('pil9', 'Start zone: trail done')} ${b('treef', 'Fight: World Tree')} ${OLY.map((L, i) => b('o' + i, 'Olympus ' + (i < OLY_UNDER ? i + 1 : 'below') + ': ' + L.en)).join(' ')} ${b('opass', 'Fell this layer')} ${b('oseed', 'Give 6 seeds')} ${b('obowl', 'Go: statue')} ${b('g_h_seraphim', 'Go: Seraphim')} ${b('g_h_deus', 'Go: Deus')} ${b('fall', 'Heaven falls (scene)')} ${b('crown', 'After Deus: ' + (S.hvnFall ? 'on' : 'off'))} ${b('wall', 'See all attacks + weapons: ' + (S.crownAll ? 'on' : 'off'))} ${b('hwing', 'Hidden wings')} ${GATE_WINGS.map((w, i) => b('wg' + i, 'Go: ' + w.en)).join(' ')} ${DAYS.map((d, i) => b('dy' + i, 'Go: ' + d.en)).join(' ')} ${b('ser', 'Preview: Seraphim falls')} ${b('reset', 'Reset Heaven')}</div><div class="row" style="flex-wrap:wrap;gap:6px"><select id="tEv">${HV_EV.map(e => `<option value="${e[0]}">${e[1][0]}</option>`).join('')}</select>${b('evo', 'Open event')} ${b('evr', 'Reset house events')} ${b('aller', 'Next new house: Allerias')}</div><p class="muted">Cheats (tester only) · hold Shift to run</p><div class="row" style="flex-wrap:wrap;gap:6px">${b('spd', 'Speed: x' + tSpd)} ${b('free', 'Free meters: ' + (tFree ? 'ON' : 'off'))}</div><p class="muted">Library · key: ${H.libKey ? 'yes' : 'no'}</p><div class="row" style="flex-wrap:wrap;gap:6px">${b('lib', 'Go: Library door')} ${b('maze', 'Enter library')} ${[['hub', 'Great hall'], ['paint', 'Paintings'], ['flip', 'Turning room'], ['bridge', 'Lost book'], ['balcony', 'Balcony'], ['long_v', 'Long + stair'], ['star', 'Shy door'], ['dark', 'Dark'], ['clock', 'Clock'], ['ink', 'Ink'], ['heart', 'Ophanim'], ['seal', 'Locked door'], ['path', 'Long path']].map(([k, n]) => b('lz_' + k, n)).join('')} ${b('lkill', 'Fell all library bosses')} ${b('lkey', 'Get key')} ${b('lmap', 'Show map')} ${b('mfight', 'Fight: ???')} ${b('ldone', 'Library finished: ' + ((H.ever || {}).h_ophanim ? 'yes' : 'no'))} ${b('yard', 'Go: Back yard')}</div><p class="muted">Wing level: ${S.wingDev == null ? 'auto (' + wingLevel() + ')' : S.wingDev}</p><div class="row" style="flex-wrap:wrap;gap:6px">${b('wa', 'auto')}${[0, 1, 2, 3, 4, 5].map(i => b('w' + i, i)).join('')}</div><div class="row"><button class="btn" data-close>Close</button></div>`);
+    document.querySelectorAll('[data-tk]').forEach(x => x.onclick = () => { const k = x.dataset.tk, pick = $('tEv').value;
+      if (/^(thr|city|isle|tree|wood|bow|lib|yard|g_|obowl|o\d)/.test(k)) { room = null; maze = null; }
+      if (k === 'wood') { [me.x, me.y] = woodWorld(WOOD[0].x, WOOD[0].y); cam.x = me.x; cam.y = me.y; }
+      if (k === 'fall') { S.hvnFall = 1; H.fallP = 1; H.ever.h_deus = 1; setTimeout(fallStart, 300); } if (k === 'crown') { if (S.hvnFall) delete S.hvnFall; else { S.hvnFall = 1; H.ever.h_deus = 1; } } if (k === 'wall') { S.hvnFall = 1; S.crownAll = S.crownAll ? 0 : 1; } if (k === 'hwing') hidWing();
+      if (k === 'flip') { H.night = H.night ? 0 : 1; if (woodNear(me.x, me.y) && !woodWalk(me.x, me.y, S)) { const c = woodArea(me.x, me.y, null); if (c) [me.x, me.y] = woodWorld(c.x, c.y); } }
+      if (k === 'bow') { H.kills.h_yggdrasil = H.kills.h_hades = 1; H.still = {}; H.sky = null; [me.x, me.y] = woodWorld(WOOD[8].x - 60, WOOD[8].y + 160); cam.x = me.x; cam.y = me.y; }
+      if (k === 'bow3') { H.kills.h_yggdrasil = H.kills.h_hades = 1; H.still = { 0: 1, 1: 1, 2: 1 }; skyBegin(); [me.x, me.y] = woodWorld(SKY[0].x, SKY[0].y + 760); cam.x = me.x; cam.y = me.y; }
+      if (k === 'pil0' || k === 'pil9') { H.kills.h_yggdrasil = 1; delete H.kills.h_pilgrim; H.pil = { s: 1 + Math.floor(Math.random()*99983), n: k === 'pil9' ? PIL_N : 0 }; room = null; maze = null; [me.x, me.y] = hvnPt(HVN.zones[0], 0, k === 'pil9' ? 5600 : 4600); cam.x = me.x; cam.y = me.y; }
+      if (k === 'sky9' && H.sky) { H.sky.h = skyPuz(H.sky.s).want; H.sky.done = 1; }
+      if (k === 'sky1' && H.sky && !H.sky.done) { const p = skyPuz(H.sky.s), at = skyLandAt(...woodXY(me.x, me.y)), sol = skySolve(p.ways, H.sky.h, p.want, at && at.i < 5 ? at.i : 0); if (sol && sol.path[1] !== undefined) { const q = sol.path[1] >> 5; if (at && q === at.i) skySpin(q); else { [me.x, me.y] = woodWorld(SKY_WHEEL[q][0], SKY_WHEEL[q][1] + 250); cam.x = me.x; cam.y = me.y; } } }
+      if (k === 'hid') for (const id of HV_HIDDEN) if (id !== 'h_skollhati') H.kills[id] = H.ever[id] = 1;
+      if (k === 'bars') { const up = !H.ever.h_lucifer; for (const id of ['h_lucifer', 'h_yggdrasil']) { if (up) H.ever[id] = 1; else delete H.ever[id]; } if (up) H.kills.h_yggdrasil = 1; else delete H.kills.h_yggdrasil; }
+      if (/^o\d$/.test(k)) { const L = OLY[+k[1]]; me.x = L.cx; me.y = L.cy + OLY_FROM_BELOW[1]; cam.x = me.x; cam.y = me.y; }
+      if (k === 'opass') { const L = olyLayerAt(me.x, me.y); if (L) H.kills[L.boss] = 1; }
+      if (k === 'oseed') { H.oSeed = {}; for (let i = 0; i < OLY_UNDER; i++) H.oSeed[i] = 1; }
+      if (k === 'obowl') { me.x = OLY[0].cx + OLY_STATUE[0]; me.y = OLY[0].cy + OLY_STATUE[1] + 420; cam.x = me.x; cam.y = me.y; }
+      if (k === 'spd') tSpd = tSpd === 1 ? 3 : tSpd === 3 ? 6 : 1; if (k === 'free') tFree = !tFree;
+      if (k === 'lib') { const [ax, ay] = libDoor(); me.x = ax; me.y = ay + 300; cam.x = me.x; cam.y = me.y; }
+      if (k === 'ldone') { if (H.ever.h_ophanim) delete H.ever.h_ophanim; else H.ever.h_ophanim = 1; }
+      if (k === 'yard') { yardEnter(); cam.x = me.x; cam.y = me.y; }
+      if (k === 'maze') mazeEnter(libDoor());
+      if (/^(lz_|lmap)/.test(k)) { if (!inMaze()) mazeEnter(libDoor());
+        if (k === 'lmap') maze.rooms.forEach(q => { if (q.cell) maze.seen.add(q.id); });
+        else { const q = maze.rooms.find(q => q.type === k.slice(3)), d = q.doors.find(d => d.kind === 'link' && (!q.chasm || d.side !== q.chasm.side)) || q.doors.find(d => d.kind === 'back') || q.doors[0];
+          HVL.goto(maze, me, q.id, HVL.inside(q, d.side, d.x), d.side); mazeArrive(); } }
+      if (k === 'lkill') LIB_ALL().forEach(id => { H.kills[id] = 1; });
+      if (k === 'lkey') H.libKey = 1;
+      if (k === 'aller') allerNext = 1; if (k === 'evr') { H.ev = {}; H.evd = {}; H.bf = []; H.charm = 0; H.amb = 0; H.evf = null; }
+      if (k === 'lv') { H.lv = Math.max(1, +$('tLv').value || 1); H.xp = 0; } if (k === 'm') H.m += 1000; if (k === 'win') tWin = !tWin; if (k === 'boss') H.kills = {}; if (k === 'br') S.hvnBridge = S.hvnBridge ? 0 : 1;
+      if (k === 'thr') { const [ax, ay] = hvnIsleAt(1, 1); me.x = ax; me.y = ay; cam.x = ax; cam.y = ay; room = null; reveal = { t: 0 }; }
+      if (k === 'city') { const z = hvnZone(3); me.x = HVN.x + z.x - 6400; me.y = HVN.y + z.y + 600; cam.x = me.x; cam.y = me.y; }
+      if (k === 'isle') { S.hvnBridge = 1; const z = hvnZone(3); me.x = HVN.x + z.x + 19500; me.y = HVN.y + z.y - 9100; cam.x = me.x; cam.y = me.y; room = null; }
+      if (k === 'ser') { S.hvnBridge = 1; hvWhisperIn(200); }
+      if (k === 'tree') { [me.x, me.y] = woodWorld(WOOD[11].x, WOOD[11].y + 700); cam.x = me.x; cam.y = me.y; room = null; }
+      if (/^wg\d$/.test(k) || /^dy\d$/.test(k)) { const i = +k[2], d = DAYS[i], [x, y] = k[0] === 'w' ? gateWorld(...GATE_WINGS[i].at(0.35)) : [HVN.x + d.x + d.a[0]*0.8, HVN.y + d.y + d.a[1]*0.8]; if (k[0] === "d") S.hvnTop = 1; me.x = x; me.y = y; cam.x = x; cam.y = y; room = null; maze = null; }   /* v2.47 */
+      if (k.startsWith('g_')) { const g = giants().find(q => q.id === k.slice(2)); if (g) { if (g.id === HVN.top.boss) S.hvnTop = 1; me.x = g.x; me.y = g.y + 500; cam.x = me.x; cam.y = me.y; room = null; } }
+      if (k === 'reset') { delete S.hv; delete S.hvnTop; hvS(); } if (/^w[a0-5]$/.test(k)) { if (k === 'wa') delete S.wingDev; else S.wingDev = +k[1]; Net.sendMe(meNet(), true); } save(); closeModal(); if (k === 'treef') startHvBoss('h_yggdrasil', true); if (k === 'mfight') startHvBoss('h_unwritten', true); if (k === 'end') hvEndRun(); if (k === 'evo') hvEvOpen(pick); }); };
+  /* ═══ v2.36 the Infinite Library: rooms joined by doors, placed anew every time you go in ═══ */
+  let maze = null, libT = 0;   /* the library you are in · time until the key falls */
+  let tSpd = 1, tFree = false;   /* tester cheats (never saved, never on the live site) */
+  const inMaze = () => !!room && room.kind === 'maze' && !!maze;
+  /* the great door opens once the two great keepers below have fallen at least once */
+  const libFree = () => { const e = hvS().ever || {}; return !!(e.h_cherub && e.h_commander); };
+  const libDoor = () => hvnPt(hvnZone(5), 0, 0);
+  /* v2.38 the great door swings open little by little as you come near (0 shut … 1 open) */
+  let libGate = 0, yardGate = 0, yardArmed = 1;
+  function libDoorTick(dt){ const [lx, ly] = libDoor(), ease = (at, want) => Math.max(0, Math.min(1, at + Math.max(-dt*0.55, Math.min(dt*0.55, want - at))));
+    const near = (x, y, open, was) => { let want = 0; if (onHvn() && !room && open && me.y > y - 60) want = Math.max(0, Math.min(1, (1350 - Math.hypot((me.x - x)*0.8, me.y - y))/900));
+      if (want > 0 && was <= 0) { synth('libOpen'); me.shake = Math.max(me.shake || 0, 2); } return want; };
+    if (inMaze()) { libGate = yardGate = 1; return; }   /* they stay open behind you */
+    libGate = ease(libGate, near(lx, ly, libFree(), libGate));
+    yardGate = ease(yardGate, near(lx + LIB_YARD.x, ly + LIB_YARD.y0, libDone(), yardGate)); }
+  /* v2.37 the back yard: opens from the heart of the library once Ophanim has ever fallen */
+  const libDone = () => !!(hvS().ever || {}).h_ophanim;
+  const steering = () => ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k => keys[k]) || (joy.on && Math.hypot(joy.dx, joy.dy) > 8);   /* a direction is being held */
+  const inYard = (x = me.x, y = me.y) => { if (room) return false; const [ox, oy] = hvnPt(hvnZone(5), LIB_YARD.x, 0); return Math.abs(x - ox) <= LIB_YARD.hw && y >= oy + LIB_YARD.y0 && y <= oy + LIB_YARD.y1; };
+  const libWay = r => [r.cx + 540, r.cy - 430];   /* where the way out stands in the heart room */
+  function yardEnter(){ const [ox, oy] = hvnPt(hvnZone(5), LIB_YARD.x, 0); me.x = ox; me.y = oy + LIB_YARD.y0 + 260; room = null; hvLast = null; hvnZ = 5; zoneTitle(T('hvnRm_yard'), '', 1); yardArmed = 0; }
+  function yardBack(){ if (!maze) mazeEnter(libDoor()); const h = maze.rooms[maze.heart], [px, py] = libWay(h); HVL.goto(maze, me, h.id, [px, py + 190], null); room = { kind: 'maze', back: libDoor(), armed: false, far: 460, ax: me.x, ay: me.y }; mazeArrive(); }   /* far: walk off the light first, so a held key does not throw you straight out again */
+  const mazeBoss = (id, [x, y], reach) => [id, x - HVN.rooms.maze.x, y - HVN.rooms.maze.y, reach];
+  const LIB_ALL = () => HVL_KEEPERS.concat('h_ophanim');
+  const libPower = r => r.type === 'path' ? HVR.pathP : Math.min(24000, Math.round(5500*Math.pow(1.23, Math.max(0, r.depth - 1))/100)*100);
+  /* who stands in this room, and how strong its foes are */
+  function mazeRoom(){ const r = maze.rooms[maze.cur], i = maze.keepers.indexOf(maze.cur), list = [];
+    if (i >= 0) list.push(mazeBoss(HVL_KEEPERS[i], r.keeper, 300));
+    if (maze.cur === maze.heart) list.push(mazeBoss('h_ophanim', r.keeper, 650));
+    if (r.type === 'path' && maze.appear && maze.appear.done) list.push(mazeBoss('h_unwritten', [maze.hidden.x, maze.hidden.y - 180], 520));
+    HVN.rooms.maze.boss = list; HVN.rooms.maze.p = libPower(r); }
+  /* the camera stays with the room: nothing of the others is ever seen */
+  function mazeCam(tx, ty, z){ const r = maze.rooms[maze.cur], hw = W/2/z, hh = H/2/(z*R.SQ), ax = r.x0 - 240, bx = r.x1 + 240, ay = r.y0 - 520, by = r.y1 + 230;
+    return [(bx - ax)/2 <= hw ? r.cx : Math.max(ax + hw, Math.min(bx - hw, tx)), (by - ay)/2 <= hh ? (ay + by)/2 : Math.max(ay + hh, Math.min(by - hh, ty))]; }
+  function mazeArrive(){ mazeRoom(); [cam.x, cam.y] = mazeCam(me.x, me.y, cam.z); hvLast = null; room.armed = false; peek = null; inG = null; R.hvlWarm(maze);
+    if (maze.appear && !maze.appear.done && maze.rooms[maze.cur].type !== 'path') maze.appear = null; }
+  /* v2.38 beaten on the long way: back to where it starts */
+  function pathThrow(){ if (!inMaze() || maze.rooms[maze.cur].type !== 'path') return; const r = maze.rooms[maze.cur], [x, y] = HVL.inside(r, 's'); maze.appear = null; HVL.goto(maze, me, r.id, [x, y - 70], 's'); hvS().enc = 0; mazeArrive(); zoneTitle(T('hvnRm_maze'), '', 1); toast('✦ ' + T('libPushed'), 5000); }
+  function mazeEnter(back, seed){ const H_ = hvS(), sd = seed === undefined ? (Math.random()*4294967296) >>> 0 : seed; maze = HVL.build(sd, HVL_KEEPERS.length); maze.seed0 = sd; maze.taken = H_.libTaken || (H_.libTaken = {}); maze.openAt = 0;   /* a chest is found once per run */
+    me.x = maze.start[0]; me.y = maze.start[1]; room = { kind: 'maze', back, armed: false, ax: me.x, ay: me.y }; mazeArrive(); zoneTitle(T('hvnRm_maze'), '', 1); }
+  /* go through a door of this room */
+  function mazeDoor(d){
+    if (d.kind === 'seal') {
+      if (!maze.doorOpen) { if (!hvS().libKey) { if (time - lockT > 1.8) { lockT = time; synth('lock'); me.shake = Math.max(me.shake || 0, 3); toast('✦ ' + T('libLocked'), 2200); } return; }
+        maze.doorOpen = 1; maze.openAt = time + 0.9; synth('libOpen'); me.shake = Math.max(me.shake || 0, 6); return; }
+      if (time < maze.openAt) return; }
+    synth('door'); roomGo(() => { HVL.pass(maze, me, d); mazeArrive(); if (maze.rooms[maze.cur].type === 'path') hvS().enc = 0; }); }
+  function mazeTick(dt){ if (!inMaze() || fight || rtr || strike || fly) return;
+    const r = maze.rooms[maze.cur], H_ = hvS(), K = H_.kills, bx = me.x, by = me.y, ev = HVL.tick(maze, dt, me);
+    if (hvLast) { hvLast[0] += me.x - bx; hvLast[1] += me.y - by; }   /* being pushed costs no meters */
+    if (r.type === 'entry') { const [ex, ey] = maze.exit; if (!room.armed && Math.hypot(me.x - ex, me.y - ey) > 170) room.armed = true;
+      if (room.armed && Math.hypot(me.x - ex, (me.y - ey)*1.4) < 95) { const b = room.back; synth('door'); roomGo(() => { me.x = b[0]; me.y = b[1] + 110; room = null; maze = null; hvLast = null; }); return; } }
+    if (maze.cur === maze.heart && libDone()) { const [px, py] = libWay(r), d = Math.hypot(me.x - px, (me.y - py)*1.4); if (!room.armed && (!steering() || d > (room.far || 170))) room.armed = true;
+      if (room.armed && d < 95) { synth('door'); roomGo(yardEnter); return; } }
+    for (const v of ev) {
+      if (v.e === 'door') mazeDoor(v.d);
+      else if (v.e === 'flip') { synth('libBlank'); me.shake = Math.max(me.shake || 0, 4); }
+      else if (v.e === 'book') { synth('libKey'); floaters.push({ x: me.x, y: me.y - 130, txt: '✦', c: '#ffd0b0', life: 1.6 }); }
+      else if (v.e === 'bridge') { synth('libBridge'); flash('#fff0c0', 0.3); }
+      else if (v.e === 'chest') { H_.m += v.c.m; save(); synth('libKey'); flash('#ffe9a0', 0.3); floaters.push({ x: me.x, y: me.y - 130, txt: '+' + v.c.m + ' ' + T('hvM'), c: '#ffe9a0', life: 2.4 }); }
+      else if (v.e === 'key') { H_.libKey = 1; maze.key = null; save(); synth('libKey'); flash('#fff0b0', 0.5); toast('✦ ' + T('libKeyGot'), 4000); }
+      else if (v.e === 'shy') synth(v.open ? 'door' : 'lock');
+      else if (v.e === 'stair') { synth('door'); roomGo(() => { const R1 = maze.rooms[v.s.to], s1 = R1.stairs[0]; HVL.goto(maze, me, R1.id, [s1.x, s1.y + 130], null); mazeArrive(); }); } }
+    /* all seven keepers down: somewhere in the library a key falls */
+    if (!H_.libKey && !maze.key && !maze.doorOpen && !K.h_unwritten && LIB_ALL().every(id => K[id]) && hvWoken(S, 'h_unwritten') && $('modal').style.display !== 'flex') { libT += dt; if (libT > 2.5) { libT = 0;
+        const cand = maze.rooms.filter(q => q.cell && q.id !== maze.cur && !['entry', 'hub', 'seal'].includes(q.type)), q = cand[Math.floor(Math.random()*cand.length)], [x, y] = HVL.spot(maze, q);
+        maze.key = { room: q.id, x, y }; synth('libKey'); flash('#ffe9a0', 0.35); toast('✦ ' + T('libDrop'), 6000); } }
+    /* the end of the long way: the one that was never written */
+    if (maze.cur === maze.ids.path && !K.h_unwritten && !maze.appear && me.y < maze.hidden.y + 820) { maze.appear = { t: 0 }; synth('libAppear'); flash('#ffffff', 0.9); }
+    if (maze.appear) { maze.appear.t += dt; if (maze.appear.t > 6.6 && !maze.appear.done) { maze.appear.done = 1; mazeRoom(); } } }
+  /* a dark room: a veil with holes where you (and the crystals) are */
+  function mazeVeil(){ const r = maze.rooms[maze.cur]; if (r.type !== 'dark') return; const z = cam.z;
+    const [x0, y0] = w2s(r.x0 - 90, r.y0 - 90), [x1, y1] = w2s(r.x1 + 90, r.y1 + 80), [px, py] = w2s(me.x, me.y - 40), lights = [[px, py, 620*z*(1 + 0.02*Math.sin(time*5))]];
+    for (const c of r.crystals) { const [sx, sy] = w2s(c.x, c.y - 60); lights.push([sx, sy, c.r*z]); }
+    for (const d of r.doors) { const [sx, sy] = w2s(d.x, d.y - (d.side === 'n' ? 150 : 40)); lights.push([sx, sy, 260*z]); }
+    for (const [id, x, y] of HVN.rooms.maze.boss) { const [sx, sy] = w2s(HVN.rooms.maze.x + x, HVN.rooms.maze.y + y - 260); if (!hvS().kills[id]) lights.push([sx, sy, 330*z]); }
+    R.hvlDark(ctx, W, H, [x0, y0 - 280*z, x1, y1], lights); }
+  /* the lines that write themselves as the blank room wakes */
+  function mazeLore(){ const a = maze && maze.appear; if (!a || a.t > 9.5 || fight) return; const L = HV_UNWRITTEN_LORE[S.lang === 'vi' ? 1 : 0], fs = W < 700 ? 15 : 22;
+    ctx.save(); ctx.textAlign = 'center'; ctx.font = `italic ${fs}px ${FONT}`; ctx.globalAlpha = Math.max(0, Math.min(1, (9.5 - a.t)/1.2, a.t));
+    const top = H*(W < 700 ? 0.56 : 0.62), lh = fs*1.75, g = ctx.createLinearGradient(0, top - lh*1.6, 0, top + lh*4.4); g.addColorStop(0, 'rgba(4,2,10,0)'); g.addColorStop(0.3, 'rgba(4,2,10,0.66)'); g.addColorStop(0.7, 'rgba(4,2,10,0.66)'); g.addColorStop(1, 'rgba(4,2,10,0)'); ctx.fillStyle = g; ctx.fillRect(0, top - lh*1.6, W, lh*6);   /* under you, never over its face */
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 8; ctx.fillStyle = '#ffffff';
+    L.forEach((line, i) => { const n = Math.max(0, Math.min(line.length, Math.floor((a.t - 0.5 - i*1.5)*34))); ctx.fillText(line.slice(0, n), W/2, top + i*lh); }); ctx.restore(); }
+  /* ═══ v2.14.0 Heaven runs ═══ */
+  function hvS(){ if (!S.hv || S.hv.lv == null) S.hv = { lv: 1, xp: 0, base: 1, m: HVR.m, enc: 0, on: 1, kills: {}, ever: {}, afkD: '', afkN: 0 }; return S.hv; }
+  let lvFx = null;   /* the light of a new level: { t } */
+  function hvXp(n){ const H = hvS(), l0 = Math.floor(H.lv); H.xp += n; while (H.xp >= hvNeed(Math.floor(H.lv))) { H.xp -= hvNeed(Math.floor(H.lv)); H.lv = Math.floor(H.lv) + 1; }
+    const l1 = Math.floor(H.lv), el = $('lvUp'); if (!(n > 0)) return;   /* v2.46 one clear card: the new level, how many levels, how much EXP */
+    el.innerHTML = (l1 > l0 ? `<b>${T('hvLvUp').replace('{n}', num(l1))}</b><i>+${num(l1 - l0)}</i>` : '') + `<span>+${fmt(n)} EXP</span>`; el.classList.remove('show', 'up'); void el.offsetWidth; el.classList.add('show'); if (l1 > l0) { el.classList.add('up'); lvFx = { t: 0, big: Math.min(1, (l1 - l0)/Math.max(8, l0*0.03)) }; sfx.lvl(); } }
+  const hvKillXp = (el, kind) => el*el*(kind === 'gate' ? HVR.xpGate : kind === 'elite' ? HVR.xpElite : kind === 'side' ? HVR.xpSide : kind === 'final' ? HVR.xpFinal : HVR.xpMob);
+  /* v2.45 HP, ATK and DEF are the same in Heaven as anywhere. The level gap lives in the blows only: P = what you deal, Q = what you take (blessings and curses work on these two as well), and both sides' chance to crit */
+  function hvApplyGap(el){ const f = fight, [P, Q, C, D] = hvGap(hvRatio(hvS().lv, el));
+    f.hv = { el, P: P*Math.max(0.5, 1 + hvB('might') - hvB('frail')), Q: Q*Math.max(0.6, 1 - hvB('ward') + hvB('hunted'))/Math.max(0.5, 1 + hvB('vigor') - hvB('thin')) };
+    f.L.st = Object.assign({}, f.L.st, { crit: Math.min(1, (f.L.st.crit || 0)*C + hvB('keen')) }); f.Rt.st.crit = Math.min(0.9, (f.Rt.st.crit || 0)*D);
+    if (f.petShield) f.petShield /= f.hv.Q;   /* it soaks the same share of your HP whatever the gap */
+    if (tWin) { f.Rt.st.hp = f.Rt.hp = 1; f.Rt.el = null; } }
+  /* the numbers that fly up say what really landed */
+  function hvNums(f){ if (f.hv) for (const n of f.nums) if (!n.gk) { n.gk = 1; if (n.v && !n.heal) n.v *= n.side === 'R' ? f.hv.P : f.hv.Q; } }
+  /* the foes that live where you stand (null: nothing lives here) */
+  function hvPoolHere(w, zid){
+    if (inMaze()) { const type = maze.rooms[maze.cur].type, ids = HVL_POOL[type]; return ids && !(type === 'path' && maze.appear) ? { mob: ids.filter(i => i.startsWith('hm_')), elite: ids.filter(i => i.startsWith('he_')), rate: HVR.eliteLib } : null; }
+    if (typeof w === 'object') { const B = !room && HV_BRIDGE[w.link.join('-')]; return B ? foePair2(B) : null; }   /* v2.41 every bridge has its own */
+    if (zid === 5) return room ? null : foePair2(HV_BRIDGE[inYard() ? '4-5' : '3-5']);   /* v2.48 the causeway and the back yard share the foes of the bridge they lead to */
+    if (zid === 6 || zid === 7) return zid === 6 ? gatePool(me.x, me.y) : dayPool(me.x, me.y);   /* v2.47 */
+    if (zid === 2) return room || inYard() ? null : woodPool(me.x, me.y, S);   /* v2.42 one walker by day, another by night */
+    return !room && HV_POOL[zid] && hvnPower(me.x, me.y, w) > 0 ? hvFoes(zid, hvnPower(me.x, me.y, w)) : null; }
+  function startHvMob(ev){ const w = ev ? ev.zid : hvnWhere(me.x, me.y, S), side = ev ? hvFoes(typeof w === 'number' ? w : 0, ev.P) : hvPoolHere(w, typeof w === 'number' ? w : 0); if (!side) return;   /* ev = a fight from a house event */
+    const elite = !side.mob.length || (side.elite.length > 0 && (ev ? ev.elite : Math.random() < (side.rate ?? HVR.eliteRate))), ids = elite ? side.elite : side.mob, M = HV_MOBS[ids[Math.floor(Math.random()*ids.length)]];
+    const el = ev ? Math.max(1, Math.round(hvS().lv*ev.mul)) : Math.max(1, Math.round(hvnPower(me.x, me.y, w)*(HVR.lvSpread[0] + Math.random()*(HVR.lvSpread[1] - HVR.lvSpread[0]))*(elite ? HVR.eliteLv : 1))), top_ = ev ? hvCap(w, me.x, me.y, 0, 1) : hvCap(inMaze() ? 5 : typeof w === 'number' ? w : 0, me.x, me.y, inMaze() ? HVN.rooms.maze.p : hvnPower(me.x, me.y, w));
+    hvMobFight(M, elite, Math.max(1, Math.min(el, Math.floor(top_*0.95))), ev); if (!tWin) { hvS().fi = elite ? 2 : 1; save(); } }
+  /* how strong the body behind a level is: slowly more the deeper you go (players grow outside Heaven too). The level gap itself is in the blows */
+  function hvFoeSt(el, k){ const st = exileSt(), [a0, gp, ex] = HVR.own, g0 = Math.pow(Math.max(1, el/HVR.deep[0]), HVR.deep[1]), g = g0*Math.pow(Math.max(1, myStats().atk/(a0*Math.pow(g0, gp))), ex); st.hp *= k*g; st.atk *= k*g; st.def *= g; return st; }
+  function hvMobFight(M, elite, el, ev){ const st = hvFoeSt(el, elite ? HVR.k.elite : HVR.k.mob), [sh, sa, sd, sc] = M.s || [1, 1, 1, 0]; st.hp *= sh; st.atk *= sa; st.def *= sd; st.crit += sc;
+    const hit = T(ev && ev.owner ? 'hvOwnerHit' : 'encHit'), B = { id: M.id, en: M.en, vi: M.vi, hue: M.hue, intro: { en: [hit], vi: [hit] } };
+    beginBossFight({ kind: 'hvmob', g: S.t, B, st, form: elite ? 7 : 6, jump: 0, el: M.el }); fight.transformed = true; fight.mech = null; fight.hvElite = elite; fight.Rt.name = (ev && ev.owner ? T('hvOwner') : M[S.lang]) + ' · ' + T('hvBossLv').replace('{n}', num(el)); hvApplyGap(el);
+    if (ev) { const x = ev.win.find(t => /^x\d/.test(t)); fight.evx = x ? +x.slice(1) : 1; fight.evWin = ev.win.filter(t => t !== x); } }
+  function startHvBoss(id, practice){ const D = practice ? Object.assign({}, HV_BOSS[id], { lv: Math.max(1, Math.floor(hvS().lv)) }) : HV_BOSS[id], [pas_, aff_, k_] = HV_TRAIT[id] || [[], [], 1], Bd = R.HEAVEN_BOSSES.find(b => b.id === id) || {}, st = hvFoeSt(D.lv, HVR.k.boss); for (const x of ['hp', 'atk', 'def']) st[x] *= k_;
+    const B = { id, en: Bd.en, vi: Bd.vi, hue: 45, intro: { en: [Bd.en], vi: [Bd.vi] } };
+    beginBossFight({ kind: 'hvboss', i: 0, g: S.t, B, st, aff: aff_, bp: pas_.length ? { pas: pas_, prank: Object.fromEntries(pas_.map(x => [x, 5])) } : null, form: 8, jump: 1, el: ELEMENTS.includes(Bd.el) ? Bd.el : 'light' }); fight.hvId = id; fight.practice = !!practice; fight.Rt.name = Bd[S.lang] + ' · ' + T('hvBossLv').replace('{n}', num(D.lv)); hvApplyGap(D.lv);
+    if (!practice && !tWin) { hvS().fi = 2; save(); }   /* v2.46 a fight you walk out of (or reload) is lost */
+    if (id === 'h_skollhati') { fight.mech = null; fight.transformed = true; fight.wolf = 0; fight.Rt.fx.ph = 0; }   /* v2.44 the two take turns, then come together */
+    if (id === 'h_unwritten') { fight.Rt.name = ''; fight.mech = null; fight.transformed = true; fight.introT = 8; fight.intro = HV_UNWRITTEN_LORE[S.lang === 'vi' ? 1 : 0]; } }
+  /* v2.35 its name writes itself only when it is half gone, and it turns inside out */
+  function unwrittenName(f){ if (f.named) return; f.named = 1; const Bd = R.HEAVEN_BOSSES.find(b => b.id === f.hvId) || {}; f.Rt.name = Bd[S.lang] + ' · ' + T('hvBossLv').replace('{n}', num(f.hv.el)); }
+  /* ═══ v2.27 house events: a different one in every house each run, never twice in a run (data: js/hvevents.js) ═══ */
+  const HV_HOUSE = ['house', 'town1', 'villa', 'tower1'];
+  const hvLang = () => S.lang === 'vi' ? 1 : 0, hvEvById = id => HV_EV.find(e => e[0] === id);
+  function hvRun(){ const H = hvS(); H.ev = H.ev || {}; H.evd = H.evd || {}; H.bf = H.bf || []; return H; }
+  function hvB(k){ const D = HV_BOON[k]; let n = 0; for (const b of hvS().bf || []) if (b.k === k) n++; return Math.min(D.cap, n*D.v); }
+  function hvEvPick(kind){ const H = hvRun(), used = Object.values(H.ev); let seen = S.hvSeen || (S.hvSeen = []);
+    const fits = e => !kind || HV_SPOTS[kind][HV_AT[e[0]]];   /* only tales whose object stands in this kind of house */
+    let pool = HV_EV.filter(e => fits(e) && !used.includes(e[0]) && !seen.includes(e[0]));   /* ones you have not met in earlier runs come first */
+    if (!pool.length) { seen = S.hvSeen = used.slice(); pool = HV_EV.filter(e => fits(e) && !used.includes(e[0])); }
+    if (!pool.length) pool = HV_EV.filter(fits);
+    let r = Math.random()*pool.reduce((a, e) => a + (e[4] || 1), 0); for (const e of pool) if ((r -= e[4] || 1) <= 0) return e[0]; return pool[pool.length - 1][0]; }
+  function hvHouse(){ if (!room || !HV_HOUSE.includes(room.kind)) return null; const H = hvRun(), key = room.back[0] + ',' + room.back[1];
+    if (!H.ev[key] && (allerNext || (S.ghostN > 0 && Math.random() < ALLER.p))) { allerNext = 0; H.ev[key] = ALLER.id; save(); }   /* v3.0.4 her own house */
+    if (!H.ev[key] || (H.ev[key] !== ALLER.id && !hvEvById(H.ev[key]))) { H.ev[key] = hvEvPick(room.kind); S.hvSeen.push(H.ev[key]); save(); }   /* saved at once: reloading can't reroll */
+    const R0 = HVN.rooms[room.kind], [mx, my, lift] = H.ev[key] === ALLER.id ? ALLER.at[room.kind] : hvSpot(room.kind, H.ev[key]); return { key, id: H.ev[key], aller: H.ev[key] === ALLER.id, done: !!H.evd[key], x: R0.x + mx, y: R0.y + my, lift }; }
+  /* v3.0.4 AlleriaS at home: she speaks as soon as you are in, the first line said = found (the house is spent for this run), and she stays until you walk out */
+  let aller = null, allerNext = 0;   /* aller = { key, t, lt, i, line, bag, met } · allerNext: tester, the next new house is hers */
+  const allerHome = () => { const h = hvHouse(); return !!h && h.aller && !h.done; };
+  function allerTick(dt){ const k = room && room.back ? room.back[0] + ',' + room.back[1] : ''; if (aller && aller.key !== k) aller = null; const h = room ? hvHouse() : null; if (!h || !h.aller || (h.done && !aller)) return;
+    if (!aller) { aller = { key: h.key, t: 0, lt: 0, i: 0, line: '', bag: [], met: 0 }; return; } if (rtr) return;
+    const a = aller, L = ALLER_LINES[S.lang] || ALLER_LINES.en, near = Math.hypot(me.x - h.x, me.y - h.y) < ALLER.near; a.t += dt; a.lt += dt; if (a.t < 0.6) return;
+    if (a.line && a.lt > ALLER.hold) { a.line = ''; a.lt = 0; if (!a.met) { a.met = 1; const first = !S.allerHv; S.allerHv = (S.allerHv || 0) + 1; hvRun().evd[h.key] = 1; save(); if (first) { flash('#ffd6e6', 0.5); sfx.find(); bigBanner('', byId(NICKS, 'allerheaven')[S.lang], '#ffd0e2'); } } }
+    if (!a.line && near && a.lt > (a.i ? ALLER.gap : 0)) { if (!a.bag.length) { a.bag = L.map((_, i) => i).slice(1).sort(() => Math.random() - 0.5); if (a.bag[a.bag.length - 1] === a.last) a.bag.reverse(); } const n = a.i ? a.bag.pop() : 0; a.last = n; a.i++; a.line = L[n].replace('{n}', S.name || '???'); a.lt = 0; } }
+  /* v2.33 the door stays shut until the tale in this house is decided */
+  const hvLocked = () => { if (!onHvn() || !room) return false; const h = hvHouse(); return !!h && !h.done && !h.aller; }; let lockT = -9;
+  function hvRattle(){ if (time - lockT < 1.8) return; lockT = time; synth('lock'); me.shake = Math.max(me.shake || 0, 3); toast(T('hvLocked'), 1600); }
+  const hvPickBoon = good => { const l = Object.keys(HV_BOON).filter(k => !!HV_BOON[k].good === good); return l[Math.floor(Math.random()*l.length)]; };
+  function hvGive(k){ const H = hvRun(), D = HV_BOON[k], nm = D.n[hvLang()]; H.bf.push(D.good ? { k } : { k, n: HV_CURSE_N });
+    return D.good ? ['good', '✦ ' + nm] : ['bad', '✖ ' + nm + ' · ' + T('hvEvTurns').replace('{n}', HV_CURSE_N)]; }
+  const hvGoods = () => hvRun().bf.filter(b => HV_BOON[b.k].good);
+  function hvLose(){ const l = hvGoods(); if (!l.length) return null; const H = hvRun(), b = l[Math.floor(Math.random()*l.length)]; H.bf.splice(H.bf.indexOf(b), 1); return T('hvEvLost').replace('{n}', HV_BOON[b.k].n[hvLang()]); }
+  function hvFx(fx){ const H = hvRun(), out = [];   /* apply an effect string, return what to show */
+    for (const t of fx.split(' ')) {
+      if (!t || /^f\d/.test(t) || t.startsWith('w:')) continue;
+      if (/^m[+-]/.test(t)) { const n = +t.slice(1); H.m = Math.max(1, H.m + n); out.push([n > 0 ? 'good' : 'bad', (n > 0 ? '+' : '−') + Math.abs(n) + ' m']); }   /* an event alone never ends the run */
+      else if (t === '+any' || t === '~any') out.push(hvGive(hvPickBoon(t === '+any')));
+      else if (t[0] === '+' || t[0] === '~') out.push(hvGive(t.slice(1)));
+      else if (t === 'charm') { H.charm = Math.min(2, (H.charm || 0) + 1); out.push(['good', '✦ ' + T('hvEvCharm')]); }
+      else if (t === 'clear') { if (H.bf.some(b => !HV_BOON[b.k].good)) { H.bf = hvGoods(); out.push(['good', T('hvEvClear')]); } }
+      else if (t === 'purge') { const s = hvLose(); if (s) out.push(['bad', s]); }
+      else if (t === 'shuffle') { let n = 0; H.bf = H.bf.map(b => HV_BOON[b.k].good ? (n++, { k: hvPickBoon(true) }) : b); if (n) out.push(['good', T('hvEvSwap')]); }
+      else if (t === 'ambush') { H.amb = 1; out.push(['bad', T('hvEvAmbush')]); }
+      else if (t === 'calm') { H.enc = 0; out.push(['good', T('hvEvCalm')]); } }
+    return out; }
+  const hvCan = c => c[2] === 'B' ? hvGoods().length > 0 : !c[2] || hvRun().m > c[2];
+  /* v2.33 the tales you have met and the endings you have seen: S.hvTales[id] = ['choice.ending', …] */
+  function hvTale(id, end){ const T_ = S.hvTales || (S.hvTales = {}); if (!T_[id]) T_[id] = []; if (end && !T_[id].includes(end)) T_[id].push(end); save(); }
+  function hvEvOpen(id, key){ const E = hvEvById(id); if (!E) return; const i = hvLang(); if (!(S.hvTales || {})[id]) sfx.find(); hvTale(id);
+    const tag = c => c[2] === 'B' ? `<small>−1 ✦${hvCan(c) ? '' : ' · ' + T('hvEvNoBoon')}</small>` : c[2] ? `<small>−${c[2]} m</small>` : '';
+    modal(`<h2 class="evH">${E[1][i]}</h2>${HV_STORY[id] ? `<p class="evStory">${HV_STORY[id][i]}</p>` : ''}<p class="evLine">${E[2][i]}</p><div class="evList">${E[3].map((c, n) => `<button class="btn evBtn" data-ev="${n}" ${hvCan(c) ? '' : 'disabled'}><span>${c[i]}</span>${tag(c)}</button>`).join('')}</div>`);
+    document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => hvEvChoose(E, E[3][+b.dataset.ev], key)); }
+  function hvEvChoose(E, c, key){ const H = hvRun(), i = hvLang(), chips = []; if ((key && H.evd[key]) || !hvCan(c)) return;
+    if (c[2] === 'B') chips.push(['bad', hvLose()]); else if (c[2]) { H.m -= c[2]; chips.push(['cost', '−' + c[2] + ' m']); }
+    const outs = c.slice(3), roll = () => { let r = Math.random()*outs.reduce((a, o) => a + o[0], 0); for (const o of outs) if ((r -= o[0]) <= 0) return o; return outs[outs.length - 1]; };
+    let o = roll(); if (/~|purge|ambush|m-/.test(o[1]) && Math.random() < hvB('luck')) o = roll();   /* Fortune: a bad result may be rolled again */
+    chips.push(...hvFx(o[1])); hvTale(E[0], E[3].indexOf(c) + '.' + outs.indexOf(o));
+    const tk = o[1].split(' '), f = tk.find(t => /^f\d/.test(t));
+    if (f) { const [dx, dy] = room ? room.back : [HVN.x, HVN.y], zid = HVN.zones.map(z => [Math.hypot(dx - HVN.x - z.x, dy - HVN.y - z.y), z.id]).sort((a, b) => a[0] - b[0])[0][1];
+      H.evf = { mul: parseFloat(f.slice(1)), elite: f.endsWith('e'), owner: tk.includes('owner') ? 1 : 0, win: tk.filter(t => t.startsWith('w:')).map(t => t.slice(2)), zid: HV_POOL[zid] ? zid : 1, P: hvnPower(dx, dy, HV_POOL[zid] ? zid : 1) }; }
+    if (key) H.evd[key] = 1; save();
+    modal(`<h2 class="evH">${E[1][i]}</h2><p class="evLine">${o[2 + i]}</p><div class="evChips">${chips.map(([k, s]) => `<span class="ev-${k}">${s}</span>`).join('')}</div><div class="row"><button class="btn ${f ? 'red' : 'gold'}" data-close>${f ? T('hvEvFight') : 'OK'}</button></div>`); }
+  function hvChips(){ const H = hvS(), el = $('hhBf'), c = {}; for (const b of H.bf || []) { const e = c[b.k] || (c[b.k] = [0, 0]); e[0]++; e[1] = Math.max(e[1], b.n || 0); }
+    const key = S.lang + JSON.stringify(c) + (H.charm || 0); if (el._k === key) return; el._k = key;
+    el.innerHTML = Object.entries(c).map(([k, [n, left]]) => { const D = HV_BOON[k]; return D.good ? `<span class="ev-good">${D.n[hvLang()]}${n > 1 ? ' ×' + n : ''}</span>` : `<span class="ev-bad">${D.n[hvLang()]}${n > 1 ? ' ×' + n : ''} · ${left}</span>`; }).join('') + (H.charm ? `<span class="ev-good">${T('hvEvCharm')}${H.charm > 1 ? ' ×' + H.charm : ''}</span>` : ''); }
+  let strike = null; /* the lightning that ends a run */
+  function hvEndRun(){ if (strike) return; strike = { t: 0 }; flash('#ffffff', 1); sfx.transform(); }
+  /* v3.0 Heaven falls. H.fallP: the scene is still owed (a closed page finds it done). The run ends with it, as every run does, and you wake up below */
+  let downfall = null;
+  function fallStart(){ if (downfall || !hvS().fallP) return; if (fight || fly || strike || rtr) { setTimeout(fallStart, 500); return; } closeModal(); downfall = { t: 0 }; document.body.classList.add('cine'); sfx.roads(); }
+  function fallTick(dt){ if (!downfall) return; const D = downfall, t0 = D.t; D.t += Math.min(dt, 0.1); const at = x => t0 < x && D.t >= x; whisperEnd = Math.max(whisperEnd, performance.now() + 2500);
+    if (D.t < R.FALL_T.white) me.shake = Math.max(me.shake || 0, D.t > 2 ? 2 + Math.min(16, (D.t - 2)*1.9) : 0); if (at(2) || at(4.4) || at(7.6)) sfx.wrath(); if (at(3.2) || at(5.6) || at(6.8) || at(8.8)) sfx.chains(); if (at(9.8)) sfx.transform();
+    if (!D.done && D.t >= R.FALL_T.white) { D.done = 1; hvReset(); me.shake = 0; } if (at(14.3)) sfx.beat();
+    if (D.t >= R.FALL_T.end) { downfall = null; document.body.classList.remove('cine'); crownBanner(); } }
+  const crownBanner = () => setTimeout(() => { sfx.title(); flash('#fff4d0', 0.6); bigBanner('✦', T('crownGot'), '#ffe9a0'); }, 900);
+  function fallSkip(){ if (downfall && downfall.t > 1.5 && downfall.t < R.FALL_T.white - 0.7) downfall.t = R.FALL_T.white - 0.7; }
+  addEventListener('pointerdown', fallSkip); addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') fallSkip(); });
+  /* a run is over: keep the share of the levels, everything else starts again, you stand below */
+  function hvReset(){ const H = hvS(), a = Math.floor(H.base), nb = Math.max(H.base, H.base + HVR.keep*(H.lv - H.base)); delete H.fallP; H.base = nb; H.lv = Math.floor(nb); H.xp = 0; H.kills = {}; H.m = HVR.m; H.enc = 0; H.libKey = 0; H.libTaken = {}; H.oSeed = {}; H.oOpen = 0; H.night = 0; H.still = {}; H.sky = null; H.pil = null; H.ev = {}; H.evd = {}; H.bf = []; H.charm = 0; H.amb = 0; H.evf = null;
+    room = null; maze = null; me.x = EXILE.x; me.y = EXILE.y + 170; cam.x = me.x; cam.y = me.y; save(); Net.sendMe(meNet(), true); return [a, nb]; }
+  function hvStrikeTick(dt){ if (!strike) return; strike.t += dt; if (strike.t < 1.1 || strike.done) { if (strike.t > 2.2) strike = null; return; } strike.done = true;
+    const [a, nb] = hvReset();
+    bigBanner(T('hvStruck'), T('hvKept').replace('{a}', num(a)).replace('{b}', num(nb)), '#bfe0ff'); }
+  /* what a lost fight costs: a share of the meters left, never less than the floor, never more than the ceiling (a charm pays once) */
+  function hvLost(big, why){ const H = hvRun(), t = why ? why + ' ' : ''; if (H.charm > 0) { H.charm--; toast('✦ ' + t + T('hvEvSaved'), 4000); return; }
+    const cut = Math.min(HVR.loseMax, Math.max(big ? HVR.loseBig : HVR.lose, Math.round(H.m*(HVR.losePct[0] + Math.random()*(HVR.losePct[1] - HVR.losePct[0]))))); H.m -= cut; toast(t + '− ' + num(cut) + ' ' + T('hvM'), why ? 5000 : 2500); }
+  /* v2.46 the page was closed or reloaded in the middle of a Heaven fight: it counts as lost */
+  function hvFled(){ const H = S.hv, big = H && H.fi; if (H) H.bo = 0;   /* Rush never runs by itself on a page you have just opened */ if (!big) return; H.fi = 0; save(); setTimeout(() => { hvLost(big > 1, T('hvFled')); if (H.m <= 0) { H.m = 0; if (onHvn()) hvEndRun(); } save(); }, 1400); }
+  let hvLast = null;
+  /* v3.0.1 does something find you now? Before, this was asked once a second, so a full bar could stand there and wait. Full = at once; before that the chance grows with the bar, the same per second as it always was */
+  const encHit = (enc, dt, k = 1) => enc >= 100 || Math.random() < 1 - Math.pow(1 - Math.min(0.99, Math.pow(enc/100, ENC.pow)*ENC.k*k), dt);
+  let hvPwNow = 0, titleT = 0;
+  function hvPanel(){ const r = hvRank(S), me_ = $('me'), on = onHvn();   /* v2.48 the level lives in the run bar at the bottom, always the same size */
+    me_.classList.toggle('inHv', on); me_.classList.toggle('capd', capped()); if (!r) return;
+    const H = hvS(), lv = Math.floor(H.lv), pw = on ? hvPwNow : 0;
+    setText($('hhNum'), T('hvLv') + ' ' + num(lv)); { const e = $('hhPw'), sh = pw && !fly && !fight && !strike ? 'block' : 'none'; if (e.style.display !== sh) e.style.display = sh; if (pw) setText(e, T('hvPw').replace('{n}', num(pw))); e.classList.toggle('bad', pw > lv); }
+    $('hhFill').style.width = Math.max(0, Math.min(100, H.xp/hvNeed(lv)*100)) + '%'; const nd = hvNeed(lv); setText($('hhXp'), fmt(H.xp) + ' / ' + fmt(nd)); setText($('hhLeft'), T('hvXpLeft').replace('{n}', fmt(Math.max(1, nd - H.xp)))); hvChips(); }
+  function hvTitleTick(dt){ if (onHvn() && !fly && !S.hvIn) { S.hvIn = 1; save(); }
+    const r = hvRank(S); if (r <= (S.htSeen || 0) || fight || fly || strike || $('modal').style.display === 'flex') { titleT = 0; return; }
+    titleT += dt; if (titleT < (r === 1 ? 4.5 : 8)) return;   /* after the arrival card / the victory banners */
+    titleT = 0; S.htSeen = r; save(); sfx.title(); flash(HV_TITLES[r - 1][3], 0.45); bigBanner(T('hvTitleNew'), hvTitle(r), HV_TITLES[r - 1][2]); refreshHUD(true); pushLB(); Net.sendMe(meNet(), true); }
+  function hvTick(dt){ hvTitleTick(dt); hvPanel();
+    if (S.hv && S.hv.evf && onHvn() && !fight && !strike && !fly && $('modal').style.display !== 'flex') { const ev = S.hv.evf; S.hv.evf = null; save(); startHvMob(ev); return; }   /* a house event's fight starts when its card closes */
+    const el = $('hvEnc'), on = onHvn() && !fly && !strike; document.body.classList.toggle('hvGauge', on); if (el.style.display !== (on ? 'block' : 'none')) el.style.display = on ? 'block' : 'none';
+    { const b = $('lvBtn'), show = on && !room && !inYard(); if (b.style.display !== (show ? 'block' : 'none')) b.style.display = show ? 'block' : 'none'; if (show) { setText(b, T('hvLvBtn')); } }
+    if (fight || strike || !onHvn()) $('zoneCard').classList.remove('show');
+    if (!onHvn() || fly) { hvLast = null; return; } const H = hvS();
+    const w = hvnWhere(me.x, me.y, S), zid = typeof w === 'number' ? w : 0, toll_ = (!room || inMaze()) && !inYard() && !strike && !downfall && !(TESTER && tFree), pace = w === 7 ? dayPace(me.x, me.y) : (w || 0).pace || (olyWalk(me.x, me.y) || woodNear(me.x, me.y) || skyNear(me.x, me.y) ? OLY_PACE : 1), perU = Math.max(0.4, 1 - hvB('feet') + hvB('heavy'))/pace/HVR.u;
+    let walked = hvLast ? Math.min(400, Math.hypot(me.x - hvLast[0], me.y - hvLast[1])) : 0;
+    if (!fight && toll_ && hvLast) { const d = Math.hypot(me.x - hvLast[0], me.y - hvLast[1]); if (d < 3000) { walked = me.moving ? Math.max(d, me.want || 0) : d; H.m -= walked*perU; } }   /* walking costs meters (rooms are free). v2.46 pushing against a wall is walking too */
+    hvLast = [me.x, me.y]; if (fight || strike || downfall || hvS().fallP || woodTurn || skyTurn) return;
+    if (H.m <= 0) { H.m = 0; hvEndRun(); return; }
+    const pool = performance.now() > whisperOn && !!hvPoolHere(w, zid);
+    const popup = $('modal').style.display === 'flex', report = popup && !!$('modalBody').querySelector('.repWrap');
+    if (pool && H.amb && me.moving) { H.amb = 0; H.enc = 0; save(); startHvMob(); return; }   /* v2.27 an ambush ignores the encounter switch */
+    /* v2.36 walking always fills the bar. Standing still fills it only with AFK fights switched on (the battle report does not stop that) */
+    /* v2.46 Rush (after the second region's keeper): the bar fills as if you walked, and it costs the same meters. Walking as well: twice as fast, twice the meters. It lets go before it could end your run */
+    if (H.bo && H.m < HVR.rushMin) { H.bo = 0; save(); }
+    const rush = !!H.bo && hvRushOk() && pool && toll_ && (!popup || report); if (rush) H.m -= F.speed(S.t)*dt*perU;
+    const long_ = inMaze() && maze.rooms[maze.cur].type === 'path';   /* v2.38 on the long way the bar follows your steps, so it always fills before the end */
+    if (pool && long_ && me.moving) { H.enc = Math.min(100, H.enc + walked/HVR.pathFill*(rush ? 200 : 100));
+      if (encHit(H.enc, dt, 0.5)) { H.enc = 0; if (report) closeModal(); startHvMob(); return; } }
+    else if (pool && (me.moving || rush || (H.af && hvAfkLeft(H) > 0 && (!popup || report)))) { const sp = me.moving || rush ? HVR.encFill*(me.moving && rush ? 2 : 1) : HVR.encAfk; H.enc = Math.min(100, H.enc + sp*dt*Math.max(0.2, 1 - hvB('quiet') + hvB('lure')));
+      if (encHit(H.enc, dt)) { H.enc = 0; if (report) closeModal(); if (!me.moving && !rush) H.afkN++; startHvMob(); return; } }
+    hvGauge(H); }
+  /* v2.45 fights that come to you while you stand still: HVR.afkMax a day. Walking into them has no limit */
+  function hvAfkLeft(H){ const day = new Date(Net.now()).toISOString().slice(0, 10); if (H.afkD !== day || H.afkN == null) { H.afkD = day; H.afkN = 0; } return HVR.afkMax - H.afkN; }
+  const hvRushOk = () => !!(hvS().ever || {}).h_commander;
+  function hvGauge(H){ const el = $('hvEnc'), m = Math.ceil(H.m), k = Math.max(0, Math.min(1, H.m/HVR.m)), enc = Math.round(H.enc), afl = hvAfkLeft(H), key = m + '|' + enc + '|' + H.af + '|' + (afl > 0) + '|' + H.bo + hvRushOk() + '|' + S.lang; if (el._k === key) return; el._k = key;
+    setText($('hvMnum'), num(m)); setText($('hvMunit'), T('hvM')); $('hvMfill').style.width = k*100 + '%'; el.classList.toggle('low', k <= 0.3 && k > 0.1); el.classList.toggle('crit', k <= 0.1);
+    $('hvEfill').style.width = enc + '%'; setText($('hvEpct'), enc + '%'); setText($('hvEncBtn'), H.af ? T(afl > 0 ? 'hvEncOn' : 'hvEncEnd') : T('hvEncOff')); const rb = $('hvBoBtn'); rb.style.display = hvRushOk() ? '' : 'none'; rb.classList.toggle('on', !!H.bo); setText(rb, T(H.bo ? 'hvBoOn' : 'hvBoOff')); }
+  $('lvBtn').onclick = openLevelMap;
+  $('hvBoBtn').onclick = () => { const H = hvS(); H.bo = H.bo || H.m < HVR.rushMin ? 0 : 1; save(); hvGauge(H); };
+  $('hvEncBtn').onclick = () => { const H = hvS(); H.af = H.af ? 0 : 1; save(); hvGauge(H); };
+
+
+  $('hvnBtn').onclick = () => { if ($('hvnBtn').dataset.d !== 'down') { if (crowned(S)) heavenPick(); else flyStart('up'); return; } if (hvLocked()) { hvRattle(); return; } hvLeaveAsk(); }; // v2.13 · v2.38 leaving counts as a defeat, so it asks first
+  function hvLeaveAsk(){ if (fly || fight || strike) return;
+    modal(`<h2>${T('hvLeaveT')}</h2><p>${T('hvLeaveP')}</p><div class="row"><button class="btn" data-close>${T('hvLeaveNo')}</button><button class="btn red" id="hvLeaveYes">${T('hvLeaveYes')}</button></div>`);
+    $('hvLeaveYes').onclick = () => { closeModal(); if (!fight && !fly && onHvn()) hvEndRun(); }; }
   function openTranscend(){ // v2.2 Siêu Thoát
     const c = transCheck(S), after = transStd(Math.max(S.R, TRANS.minR)), ok = c.r && c.x; // v2.10.1: no rebirth-speed log needed any more
     const need = [[c.r, T('transNeedR').replace('{c}', S.R).replace('{v}', TRANS.minR)], [c.x, T('transNeedX')]];
@@ -573,8 +995,8 @@
     if (aff.includes('armor')) st.def *= 2; if (aff.includes('giant')) st.hp *= 1.6; if (aff.includes('crit')) st.crit = 0.35;
     if (o.tower) o.tower.aff = aff;
     const hue = (B.hue + posOf(g)*6) % 360;
-    fight = { kind: o.kind, riftI: o.i, g, B, rng: Math.random, hue, form: o.form, jump: o.jump, aBoost: 0, transformed: o.kind === 'mirror' || B.id === 'finalmirror', script: o.script, memPhase: -1,
-      L: { name: S.name, t: S.t, st: myStats(), hp: 0, fx: {}, hurt: 0, atk: 0, sk: S.sk, as: S.as, pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 },
+    $('whisper').classList.remove('show'); fight = { kind: o.kind, riftI: o.i, g, B, rng: Math.random, hue, form: o.form, jump: o.jump, aBoost: 0, transformed: o.kind === 'mirror' || B.id === 'finalmirror', script: o.script, memPhase: -1,
+      L: { name: S.name, t: S.t, st: myStats(), hp: 0, fx: {}, hurt: 0, atk: 0, sk: S.sk, as: S.as, wg: wingK(), wl: wingLevel(), wp: wpnOf(S), ak: akxOf(S), hn: hornLv(), tl: tailOn(), pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 },
       Rt: { name: o.kind === 'mirror' || B.id === 'finalmirror' ? (S.lang === 'vi' ? B.vi : B.en) : bossName(B, o.form), st, hp: 0, hurt: 0, atk: 0, fx: {} },
       phase: 'intro', timer: 0, round: 0, beams: [], nums: [], intro: B.intro[S.lang], result: null, tower: o.tower || null, nmTier: o.nmTier || 0, aff: aff.length ? aff : null, enr: 1 };
     fight.L.hp = fight.L.st.hp; fight.Rt.hp = st.hp;
@@ -598,16 +1020,17 @@
       if (B.jail === 'judge') fight.jd = { ph: 1 }; } /* v2.11.1 Tower 150: the Demon Emperor and his Karma Mirror */
     if (o.kind === 'sanct') fight.Rt.name = (S.lang === 'vi' ? B.vi : B.en) + (o.nmTier ? ' · ' + ROMAN(o.nmTier) : '');
     S.bestiary = S.bestiary || {}; const be = S.bestiary[B.id] || (S.bestiary[B.id] = { k: 0 }); be.w = o.kind === 'echo' && be.w ? be.w : o.tower ? 'tower' : o.kind === 'boss' ? (B.id === 'finalmirror' ? 'final' : 'gate') : o.kind;
-    scene = 'fight'; $('hud').classList.add('dim'); $('fightUI').style.display = 'block'; $('fightHelp').style.display = 'block'; sfx.beat();
+    scene = 'fight'; $('hud').classList.add('dim'); $('zoneCard').classList.remove('show'); $('fightUI').style.display = 'block'; $('fightHelp').style.display = 'block'; sfx.beat();
     Net.sendMe(Object.assign(meNet(), { mv: 0 }), true);
   }
+  const duelLook = p => ({ wg: R.WING_KINDS.includes(p.wg) ? p.wg : '', wl: Math.min(5, p.wl | 0), wp: R.WPN_ART[p.wp] ? p.wp : '', ak: R.atkFx[p.ak] ? p.ak : 'bolt', hn: p.hn | 0, tl: p.tl ? 1 : 0 }); /* v2.17.1 wings, horns and tail go into a duel too */
   function startPvP(d, myRole){
     const a = d.sa, b = d.sb;
     fight = { kind: 'pvp', rng: mulberry(d.seed), myRole, did: d.id,
-      L: { name: a.n, t: a.t, st: a, hp: a.hp, fx: {}, hurt: 0, atk: 0, sk: a.sk, as: a.as, pas: a.pas || [], prank: a.prank || {}, shards: a.shards || 0 },
-      Rt: { name: b.n, t: b.t, st: b, hp: b.hp, fx: {}, hurt: 0, atk: 0, sk: b.sk, as: b.as, pas: b.pas || [], prank: b.prank || {}, shards: b.shards || 0 },
+      L: { name: a.n, t: a.t, st: a, hp: a.hp, fx: {}, hurt: 0, atk: 0, sk: a.sk, as: a.as, ...duelLook(a), pas: a.pas || [], prank: a.prank || {}, shards: a.shards || 0 },
+      Rt: { name: b.n, t: b.t, st: b, hp: b.hp, fx: {}, hurt: 0, atk: 0, sk: b.sk, as: b.as, ...duelLook(b), pas: b.pas || [], prank: b.prank || {}, shards: b.shards || 0 },
       phase: 'intro', timer: 0, round: 0, beams: [], nums: [], intro: [`${a.n}  ⚔  ${b.n}`, T('fightStart') + '!'], result: null , enr: 1 };
-    scene = 'fight'; $('hud').classList.add('dim'); $('fightUI').style.display = 'block'; closeModal(); sfx.beat();
+    scene = 'fight'; $('hud').classList.add('dim'); $('zoneCard').classList.remove('show'); $('fightUI').style.display = 'block'; closeModal(); sfx.beat();
   }
   // v1.11: passive hooks for either side (no-op while FEATURE_PASSIVES is off: side.pas is empty)
   function pas(f, me, foe, hook, d, crit){ if (!me.pas || !me.pas.length) return hook === 'onDeath' ? false : d; const c = { f, me, foe, crit };
@@ -617,6 +1040,7 @@
   const dead = (f, me, foe) => { if (me.hp > 0) return false;
     if (f.av && me === f.Rt && !f.av.rev) { f.av.rev = true; me.hp = me.st.hp*AVICI.revive; revFx(f, me); f.av.armor = f.av.armorMax*AVICI.armorRev; bigBanner('🕳', AVICI[S.lang], '#ff3020'); flash('#000', 1); sfx.transform(); return false; } // Phong Đô rises once
     if (f.duo && me === f.Rt && f.duo.i === 0) { f.duo.i = 1; f.noMeter = 1; me.hp = f.duo.hp2; f.noMeter = 0; /* not a revival in the report */ me.el = f.B.duo[1]; me.fx = {}; f.Rt.name = f.B.names[1][S.lang]; bigBanner('⚫', f.B.names[1][S.lang], '#c0c0c0'); flash('#000', 0.7); sfx.transform(); return false; } // v2.10.14: the second Impermanence steps in
+    if (f.hvId === 'h_veiled' && me === f.L) { if ((f.pet && f.pet.pas === 'rise') || (me.pas || []).includes('rebirth')) { f.blaze = 2.2; flash('#ffd060', 0.5); sfx.chains(); } return true; } /* v2.29 the Warden's chains: no rising again in his fight */
     if (f.pet && me === f.L && f.pet.pas === 'rise' && !f.petRose) { f.petRose = 1; me.hp = me.st.hp*0.2; revFx(f, me); bigBanner('🔥', PETS[f.pet.id][S.lang], EL_COL.fire); flash('#ffb060', 0.6); return false; } // Tiểu Phượng
     if (f.q && me === f.Rt && !f.q.rev) { f.q.rev = true; me.hp = me.st.hp*QUEEN_CFG.revive; f.q.shield = f.q.shieldMax; // ⑤ the ending is already written
       bigBanner(T('qQuote'), T('qRev'), '#ffe9a8'); flash('#fff', 1); sfx.transform(); revFx(f, me); return false; }
@@ -627,6 +1051,7 @@
     const q = Math.min(3, Math.floor((1 - Math.max(0, f.Rt.hp)/f.Rt.st.hp)*4)); if (q !== f.ph4) { f.ph4 = q; if (f.round > 1) { const X_ = XAFFIXES.find(x => x.id === XPHASES[q]); bigBanner('♻', X_.ico + ' ' + X_[S.lang], '#b080ff'); sfx.transform(); } } return a.concat([XPHASES[q]]); }
   function hitCalc(att, def, rng){ let d = F.dmg(att.atk, def.def) * (0.9 + rng()*0.2); const crit = rng() < att.crit; if (crit) d *= 2.5; return [d, crit]; }
   HEAL_HOOK = (f, amt, kind) => { const a = f.Rt.anti; // v2.10.17 anti-heal traits
+    if (f.hv && kind === 'leech') amt *= f.hv.P;   /* a share of what was really dealt */
     if (a === 'antileech' && kind === 'leech') return;
     if (a === 'reverse') { f.L.hp -= amt; f.L.hurt = 0.25; f.nums.push({ side: 'L', v: amt, el: 'dark', life: 0.9, ox: -30 }); return; }
     f.L.hp = Math.min(f.L.st.hp, f.L.hp + amt);
@@ -659,21 +1084,36 @@
     return 0; }
   /* v2.12.4 battle report: every HP change of both sides is tallied through an accessor; f.src / f.srcIn say who is dealing it right now */
   function attachMeter(f){ const R_ = f.rep = { dealt: {}, taken: {}, healL: 0, healR: 0, revL: 0, revR: 0 }, add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
-    for (const [o, side] of [[f.L, 'L'], [f.Rt, 'R']]) { let v = o.hp; Object.defineProperty(o, 'hp', { configurable: true, enumerable: true, get(){ return v; }, set(n){ const d = n - v;
+    for (const [o, side] of [[f.L, 'L'], [f.Rt, 'R']]) { let v = o.hp; Object.defineProperty(o, 'hp', { configurable: true, enumerable: true, get(){ return v; }, set(n){ let d = n - v; if (f.hv && d < 0 && v > 0) { d *= side === 'R' ? f.hv.P : f.hv.Q; n = v + d; }   /* v2.45 Heaven's level gap */
       if (d < 0 && v > 0) { const a = Math.min(-d, v); if (side === 'R') add(R_.dealt, f.src || 'other', a); else add(R_.taken, f.srcIn || 'boss', a); }
       else if (d > 0 && !f.noMeter) { if (v <= 0) R_['rev' + side] += d; else R_['heal' + side] += d; } v = n; } }); } }
-  let lastRep = null, repPend = false, repWait = 0;
+  let lastRep = null, repPend = false, repWait = 0, whisperEnd = 0;
+  /* v2.29 a far-off sound and one line; the battle report waits until it has passed */
+  let whisperOn = 0;   /* v2.48 until when the words are on the screen: nothing jumps out while you read them */
+  function hvWhisper(key = 'hvWhisper', wrath = false){ whisperOn = performance.now() + 6600; whisperEnd = Math.max(whisperEnd, whisperOn + 1000); const el = $('whisper'); el.querySelector('.wText').textContent = T(key); el.classList.toggle('wrath', wrath); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); if (wrath) sfx.wrath(); else sfx.roads(); }
+  function hvWhisperIn(ms, key, wrath){ whisperEnd = performance.now() + ms + 7600; const go = () => fight ? setTimeout(go, 600) : hvWhisper(key, wrath); setTimeout(go, ms); }   /* v2.48 never over a fight: it waits for the end of it */
   function showRep(){ const r = lastRep; if (!r) return; const nm = { you: T('repYou'), twin: T('repTwin'), pet: r.pet || '🐾', pet2: r.pet2 || '🐾', mirror: T('repMirror'), dot: T('repDot'), other: T('repOther'), boss: T('repBoss'), recoil: T('repRecoil'), env: T('repEnv') };
     const col = { you: '#ffd76a', twin: '#c8b0ff', pet: '#6ad0ff', pet2: '#7af0b0', mirror: '#fff3b0', dot: '#ff9a60', other: '#aaa', boss: '#ff5a5a', recoil: '#ff9ad0', env: '#ffa040' };
-    const block = (title, o) => { const tot = Object.values(o).reduce((a, b) => a + b, 0) || 1; return `<h3 style="margin:10px 0 4px">${title} · ${fmt(tot)}</h3>` + Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
-      `<div class="repRow"><b>${esc(nm[k] || k)}</b><div class="repBar"><i style="width:${(v/tot*100).toFixed(1)}%;background:${col[k] || '#aaa'}"></i></div><span>${fmt(v)} · ${Math.round(v/tot*100)}%</span></div>`).join(''); };
-    const hl = [[T('repHealYou'), r.rep.healL, '#60ff90'], [T('repHealBoss'), r.rep.healR, '#ff70a0'], [T('repRev') + ' · ' + T('repYou'), r.rep.revL, '#ffe07a'], [T('repRev') + ' · Boss', r.rep.revR, '#ffe07a']].filter(x => x[1] > 0);
-    modal(`<h2>${T('repT')}</h2><p class="muted">${esc(r.name)} · ${r.win ? '🏆' : '💀'} · ${T('repRounds').replace('{n}', r.rounds)}</p>${block(T('repDealt'), r.rep.dealt)}${block(T('repTaken'), r.rep.taken)}`
-      + (hl.length ? `<h3 style="margin:10px 0 4px">${T('repHeal')}</h3>` + hl.map(([k, v, c]) => `<div class="repRow"><b style="color:${c}">${esc(k)}</b><span style="flex:1;text-align:right">+${fmt(v)}</span></div>`).join('') : '')
-      + `<div class="row"><button class="btn gold" data-close>OK</button></div>`); }
-  function fightStep(dt){
+    /* v2.14.1 two columns — you on the left, the boss on the right; in each section the biggest value is the full bar, the rest are a share of it; every bar its own colour */
+    /* v2.14.2 colours follow the damage type: elements use the game's element colours, plain hits white, damage over time orange, healing green */
+    const TYPE = { you: '#e8e8f0', twin: '#b890ff', mirror: '#fff3b0', dot: '#ff9a40', other: '#9a9aa8', recoil: '#ff7a8a', env: '#c8843a', heal: '#4ade80', rev: '#a8f0c0' };
+    const colr = k => { if (k === 'dpet') return EL_COL[r.petEl] || '#6ad0ff'; if (k === 'dpet2') return EL_COL[r.pet2El] || '#7af0b0'; if (k === 'tboss') return EL_COL[r.bossEl] || '#ff5a5a';
+      if (k[0] === 'h') return TYPE.heal; if (k[0] === 'v') return TYPE.rev; return TYPE[k.slice(1)] || TYPE.other; };
+    const rows = o => Object.entries(o).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const section = (title, L, Rr) => { const mx = Math.max(1, ...L.map(x => x[1]), ...Rr.map(x => x[1]));
+      const side = (list, who) => `<div class="repCol"><div class="repHead">${esc(who)}</div>` + (list.length ? list.map(([k, v, c]) => `<div class="repRow"><b>${esc(k)}</b><div class="repBar"><i style="width:${Math.max(0.6, v/mx*100).toFixed(1)}%;background:${c}"></i></div><span>${fmt(v)}</span></div>`).join('') : `<div class="repRow muted">—</div>`) + '</div>';
+      return `<h3 style="margin:12px 0 4px">${title}</h3><div class="repGrid">${side(L, T('repYou'))}${side(Rr, r.name)}</div>`; };
+    const dealtL = rows(r.rep.dealt).map(([k, v]) => [nm[k] || k, v, colr('d' + k)]), dealtR = rows(r.rep.taken).map(([k, v]) => [nm[k] || k, v, colr('t' + k)]);
+    const healL = [[T('repHeal'), r.rep.healL, colr('hL')], [T('repRev'), r.rep.revL, colr('vL')]].filter(x => x[1] > 0), healR = [[T('repHeal'), r.rep.healR, colr('hR')], [T('repRev'), r.rep.revR, colr('vR')]].filter(x => x[1] > 0);
+    modal(`<div class="repWrap"><h2>${T('repT')}</h2><p class="muted">${esc(r.name)} · ${r.win ? '🏆' : '💀'} · ${T('repRounds').replace('{n}', r.rounds)}</p>`
+      + section(T('repDealt'), dealtL, dealtR) + section(T('repHealDone'), healL, healR)
+      + `<div class="row"><button class="btn gold" data-close>OK</button></div></div>`); }
+  function fightStep(dt){ fightRun(dt); if (fight) hvNums(fight); }
+  function fightRun(dt){
     const f = fight; if (!f.rep && f.kind !== 'pvp') attachMeter(f); f.timer += dt; f.L.hurt = Math.max(0, f.L.hurt - dt); f.Rt.hurt = Math.max(0, f.Rt.hurt - dt); f.L.atk = Math.max(0, f.L.atk - dt*2); f.Rt.atk = Math.max(0, f.Rt.atk - dt*2);
-    if (f.phase === 'intro') { if (f.timer > 3.2) { f.phase = 'fight'; f.timer = 0; bigBanner('', T('fightStart'), '#f33'); } return; }
+    for (const n of f.nums) if (n.heal && !n.snd) { n.snd = 1; synth('heal'); }
+    if (f.phase === 'intro') { if (f.timer > (f.introT || 3.2)) { f.phase = 'fight'; f.timer = 0; bigBanner('', T('fightStart'), '#f33'); } return; }
     if (f.phase === 'fight') {
       const tick = 0.5;
       while (f.timer >= tick && f.phase === 'fight') {
@@ -703,7 +1143,7 @@
           if (XA.includes('reflect') && !c && d > 0) { f.L.hp -= d*0.5; f.L.hurt = 0.25; if (dead(f, f.L, f.Rt)) { f.L.hp = 0; over = 2; break; } } // Reflector
           if (f.script !== undefined) { d *= f.script ? 1.3 : 0.8; if (!f.script && f.Rt.hp - d <= 0) d = Math.max(0, f.Rt.hp - 1); } f.Rt.hp -= d; f.Rt.hurt = 0.25; f.L.atk = 1;
           if (f.L.hp <= 0 && dead(f, f.L, f.Rt)) { f.L.hp = 0; over = 2; break; } // v2.10.17 Phản Phệ can kill you on your own hit
-          f.beams.push({ from: 'L', life: 0.35, crit: c }); f.nums.push({ side: 'R', v: ad ? ad : sd !== null ? sd : d, crit: c, imm: !ad && (sd !== null ? sd : d) === 0, sh: sd !== null || ad > 0, life: 1, ox: (Math.random() - 0.5)*80 }); sfx.hit();
+          f.beams.push({ from: 'L', life: 0.35, crit: c }); f.nums.push({ side: 'R', v: ad ? ad : sd !== null ? sd : d, crit: c, imm: !ad && (sd !== null ? sd : d) === 0, sh: sd !== null || ad > 0, life: 1, ox: (Math.random() - 0.5)*80 }); sfx.hit(me.el, c);
           if (dead(f, f.Rt, f.L)) { over = 1; break; }
           if (f.q && f.q.rev && !f.q.revT) { f.q.revT = 1; break; } // her rebirth ends your combo
           if (XA.includes('absorb')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk); // Absorb
@@ -711,10 +1151,12 @@
         if (!over && (f.pet || f.pet2)) over = petStrike(f);
         if (over) { end(over === 1); break; }
         if (f.q && !f.q.enr && f.Rt.hp < f.Rt.st.hp*0.5) { f.q.enr = true; f.Rt.st = Object.assign({}, f.Rt.st, { atk: f.Rt.st.atk*QUEEN_CFG.enrage }); bigBanner('🔥', T('qEnr'), '#ff6040'); flash('#ff3020', 0.5); } // ④
+        if (f.hvId === 'h_unwritten' && !f.named && f.Rt.hp < f.Rt.st.hp*0.5) { unwrittenName(f); f.Rt.fx.inv = 1; f.aBoost = 1; flash('#ffffff', 0.9); synth('libAppear'); bigBanner('', f.Rt.name, '#ffffff'); }
+        if (f.hvId === 'h_skollhati' && f.wolf < 2) { const k = f.Rt.hp/f.Rt.st.hp, ph = k > 0.67 ? 0 : k > 0.34 ? 1 : 2; if (ph > f.wolf && f.Rt.hp > 0) { f.wolf = ph; f.Rt.fx.ph = ph; f.aBoost = 1; flash(ph === 1 ? '#4a70ff' : '#ffb040', 0.8); synth(ph === 1 ? 'woodNight' : 'libAppear'); bigBanner('', T('wolf' + ph), ph === 1 ? '#bcd4ff' : '#ffd890'); } }
         if (f.mech && !f.mechDone && f.Rt.hp < f.Rt.st.hp*0.5) { f.mechDone = true; f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*f.mech[0]*hk); f.Rt.st = Object.assign({}, f.Rt.st, { atk: f.Rt.st.atk*f.mech[1] }); f.aBoost = 1;
           if (f.transformed) { flash('#ff4060', 0.5); sfx.transform(); bigBanner(T('awaken'), f.Rt.name, '#ff6a80'); } }
         if (f.kind !== 'pvp' && !f.transformed && f.Rt.hp < f.Rt.st.hp*0.5) { f.transformed = true; f.form = f.form >= FORM_HELL[0] ? f.form : Math.min(FORM_GODK, f.form + f.jump); f.aBoost = 1;
-          f.Rt.name = bossName(f.B, f.form) + (f.nmTier ? ' · ' + ROMAN(f.nmTier) : ''); const FF = BOSS_FORMS[f.form]; flash(`hsl(${FF.h},${FF.s}%,${FF.l}%)`, 0.7); sfx.transform();
+          if (!f.hvId) f.Rt.name = bossName(f.B, f.form) + (f.nmTier ? ' · ' + ROMAN(f.nmTier) : ''); const FF = BOSS_FORMS[f.form]; flash(`hsl(${FF.h},${FF.s}%,${FF.l}%)`, 0.7); sfx.transform();
           bigBanner(T('transform'), f.Rt.name, `hsl(${FF.h},${FF.s}%,${Math.max(60, FF.l)}%)`); }
         if (AF.includes('enrage')) f.enr *= 1.06; if (AF.includes('regen')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + f.Rt.st.hp*0.03*hk);
         if (jm(f, 'blood')) { const h = Math.min(f.Rt.st.hp - f.Rt.hp, f.Rt.st.hp*(f.jd ? JAIL.judgeBlood : JAIL.blood)*hk); if (h > 0) { f.Rt.hp += h; f.nums.push({ side: 'R', v: h, heal: 1, life: 0.9, ox: -40 }); } } /* v2.11 Blood Pool */
@@ -727,9 +1169,9 @@
           if (f.petShield > 0) { const a = Math.min(d, f.petShield); f.petShield -= a; d -= a; } if (f.pet && f.pet.pas === 'mirror' && !(f.av && f.av.armor > 0)) { hitR(f, d*0.25); /* v2.10.11 fix: blocked by the Avīci Armor like every elemental hit */ f.nums.push({ side: 'R', v: d*0.25, el: 'light', life: 0.8, ox: 30 }); }
           if (mul === 1 && AF.includes('twin') && f.round % 3 === 0) d *= 2;
           d = pas(f, f.L, f.Rt, 'onTake', pas(f, f.Rt, f.L, 'onDeal', d, c), c);
-          if (AF.includes('leech')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk);
+          if (AF.includes('leech')) f.Rt.hp = Math.min(f.Rt.st.hp, f.Rt.hp + d*0.3*hk*(f.hv ? f.hv.Q : 1));
           if (f.script !== undefined) { d *= f.script ? 0.8 : 1.3; if (f.script && f.L.hp - d <= 0) d = Math.max(0, f.L.hp - 1); } f.L.hp -= d; f.L.hurt = 0.25; f.Rt.atk = 1; anyCrit = anyCrit || c;
-          f.beams.push({ from: 'R', life: 0.35, crit: c }); f.nums.push({ side: 'L', v: d, crit: c, eff: f.hell && f.Rt.el && f.pet ? elMult(f.Rt.el, f.pet.el) : 1, life: 1, ox: (Math.random() - 0.5)*80 });
+          f.beams.push({ from: 'R', life: 0.35, crit: c }); f.nums.push({ side: 'L', v: d, crit: c, eff: f.hell && f.Rt.el && f.pet ? elMult(f.Rt.el, f.pet.el) : 1, life: 1, ox: (Math.random() - 0.5)*80 }); sfx.hurt();
           if (dead(f, f.L, f.Rt)) { over2 = 2; break; }
           if (f.Rt.hp <= 0 && dead(f, f.Rt, f.L)) { over2 = 1; break; } // reflect damage
         }
@@ -748,7 +1190,8 @@
   }
   function end(leftWon){
     const f = fight; f.phase = 'end'; f.timer = 0; f.result = leftWon;
-    if (f.rep) { const pn = id => id && PETS[id] ? EL_ICO[PETS[id].el] + ' ' + PETS[id][S.lang] : null; lastRep = { rep: f.rep, win: leftWon, rounds: f.round, name: f.Rt.name, pet: f.pet && pn(f.pet.id), pet2: f.pet2 && pn(f.pet2.id) }; $('repBtn').style.display = 'block'; f.repShow = !S.repOff; } /* v2.12.4 · v2.12.8 auto-show unless turned off */
+    if (f.hvId === 'h_unwritten') { if (leftWon) unwrittenName(f); else if (!f.named) f.Rt.name = '???'; }
+    if (f.rep) { const pn = id => id && PETS[id] ? EL_ICO[PETS[id].el] + ' ' + PETS[id][S.lang] : null; lastRep = { rep: f.rep, win: leftWon, rounds: f.round, name: f.Rt.name, pet: f.pet && pn(f.pet.id), pet2: f.pet2 && pn(f.pet2.id), petEl: f.pet && PETS[f.pet.id] && PETS[f.pet.id].el, pet2El: f.pet2 && PETS[f.pet2.id] && PETS[f.pet2.id].el, bossEl: f.Rt.el || null }; $('repBtn').style.display = 'block'; f.repShow = !S.repOff && f.kind !== 'hvmob'; } /* v2.12.4 · v2.12.8 auto-show unless turned off */
     if (f.kind !== 'pvp' && leftWon && f.B && S.bestiary && S.bestiary[f.B.id]) S.bestiary[f.B.id].k++;
     if (f.kind !== 'pvp') { if (leftWon) { sfx.win(); bigBanner(T('victory'), f.Rt.name, '#ffd76a'); } else { sfx.lose(); bigBanner(f.Rt.name, T('defeat'), '#f44', '', f.tower ? T('towerFloor').replace('{n}', f.tower.fl) : f.kind === 'rift' ? T('riftLose') : f.kind === 'roam' ? T('roamCD') : f.kind === 'mirror' ? T('mirrorLose') : f.kind === 'xeno' ? T('xenoLose') : f.hell ? '' : T('bossLoseHint')); } }
     else { const iWon = (f.myRole === 'a') === leftWon; if (iWon) { S.pvpW++; save(); sfx.win(); } else sfx.lose(); bigBanner(iWon ? T('victory') : T('defeat'), `${leftWon ? f.L.name : f.Rt.name} 👑`, iWon ? '#ffd76a' : '#f44'); }
@@ -804,6 +1247,23 @@
     else if (f.kind === 'mirror') { me.x = MIRROR_GATE.x; me.y = MIRROR_GATE.y + 150; S.mirrorCD = Net.now() + (f.result ? MIRROR_CD_WIN : MIRROR_CD_LOSE);
       if (f.result) { S.stats.mirrorWins = (S.stats.mirrorWins || 0) + 1; const got = (S.shards||0) < MAX_SHARDS; if (got) S.shards = (S.shards||0) + 1; toast('🪞 ' + (got ? T('mirrorWin').replace('{p}', Math.round(SHARD_BONUS*100)) : T('mirrorWinMax')), 5000); pushLB(); }
       save(); }
+    else if (f.practice) save();   /* v2.30 a tester's practice fight: no rewards, no cost */
+    else if (f.kind === 'hvmob' || f.kind === 'hvboss') { const H = hvRun(); H.fi = 0;   /* v2.14.0 */
+      const xm = Math.max(0.25, 1 + hvB('insight') - hvB('dull'))*(f.evx || 1), toll = hvB('toll');
+      if (f.result) { if (f.hvElite || f.kind === 'hvboss') H.m += toll;
+        if (f.evWin) { const got = hvFx(f.evWin.join(' ')).map(c => c[1]); if (f.evx > 1) got.unshift(T('hvEvXp').replace('{n}', f.evx)); if (got.length) setTimeout(() => toast('✦ ' + got.join(' · '), 5000), 900); } }
+      H.bf = H.bf.filter(b => HV_BOON[b.k].good || --b.n > 0);   /* curses wear off after a few fights */
+      if (f.result) { const gotM = f.hvElite ? HVR.eliteM : f.kind === 'hvboss' ? HV_BOSS[f.hvId].m ?? HVR.sideM : 0; if (gotM) { H.m += gotM; toast('+ ' + num(gotM) + ' ' + T('hvM'), f.hvElite ? 1800 : 3500); }   /* v2.45 bosses pay by map */
+        if (f.kind === 'hvmob') hvXp(hvKillXp(f.hv.el, f.hvElite ? 'elite' : 'mob')*xm);
+        else { const D = HV_BOSS[f.hvId]; H.kills[f.hvId] = 1; bye[f.hvId] = time + 0.5; hvXp((D.xp ? D.lv*D.lv*D.xp : hvKillXp(D.lv, D.final || D.end ? 'final' : D.gate ? 'gate' : 'side'))*xm); const first = !H.ever[f.hvId]; H.ever[f.hvId] = 1;
+          if (!S.wingHQ && HV_HIDDEN.every(id => H.kills[id])) { S.wingHQ = 1; hidWing(); setTimeout(() => { sfx.title(); flash('#ffffff', 1); bigBanner('🪽', T('wingLast'), '#ffe9a0'); }, 9000); Net.sendMe(meNet(), true); }   /* v2.44 all five hidden ones in one run */
+          if (first) { sfx.title(); flash('#fff4c8', 0.9); } if (first && f.hvId === 'h_commander') setTimeout(() => toast('✦ ' + T('hvBoNew'), 6000), 3500); if (D.end && (first || !S.hvnFall)) { S.hvnFall = 1; S.akx = CROWN.atk[1]; S.wpn = CROWN.wpn[0]; H.fallP = 1; whisperEnd = performance.now() + 25000; setTimeout(() => bigBanner('✦', T('hvClear'), '#ffffff'), 1500); setTimeout(fallStart, 5200); }   /* v3.0 */ if (HV_STIR[f.hvId]) hvWhisperIn(D.final ? 12400 : 4200, HV_STIR[f.hvId], true);   /* v2.48 where the next one stirs */ const zc = D.final || D.conq; if (zc && first) { S.hvnZC = S.hvnZC || {}; if (!S.hvnZC[zc]) { const wl0 = wingLevel(); S.hvnZC[zc] = 1; S.hvnConq = Object.keys(S.hvnZC).filter(z => z !== '6').length; /* v2.44 the hidden one never counts for the stair */ setTimeout(() => bigBanner('✦', T('hvConqZ').replace('{z}', T('hz' + zc)), '#ffe9a0'), 1500); if (wingLevel() > wl0) { setTimeout(() => bigBanner('🪽', T('wingUp'), '#ffe9a0'), 4200); Net.sendMe(meNet(), true); } } } } }
+      else { hvLost(f.kind === 'hvboss' || f.hvElite);
+        flash('#600', 0.5); if (!f.practice) pathThrow(); }
+      if (H.m <= 0) { H.m = 0; setTimeout(hvEndRun, 600); } save(); }
+    else if (f.kind === 'exile') { me.x = EXILE.x; me.y = EXILE.y + 170; /* v2.13 */
+      if (f.result && !S.wing) { S.wing = { k: 'demon', on: 1, got: ['demon'] }; save(); /* closing the picker keeps the default Demon wings */ sfx.title(); flash('#fff6d0', 1); bigBanner('🪽', T('exileWin'), '#ffe9a0'); setTimeout(openWingPick, 2600); }
+      save(); }
     else if (f.kind === 'echo') { echo = null; S.echoT = Net.now() + (f.result ? ECHO.cd*(1 - ECHO.jitter + Math.random()*ECHO.jitter*2) : ECHO.cdLose); /* v2.12 */
       if (f.result) { const e = echoReward(S, f.echoK || 0.5); S.E += e; S.stats.echoWins = (S.stats.echoWins || 0) + 1; floaters.push({ x: me.x, y: me.y - 90, txt: '+' + fmt(e) + ' ✦', c: '#9fe0ff', life: 2 }); toast('👻 ' + T('echoWin').replace('{e}', fmt(e)) + (f.echoNew ? ' · ' + T('echoNew') : ''), 4500); sfx.lvl(); pushLB(); }
       save(); }
@@ -824,7 +1284,7 @@
 
   // PvP protocol (v1.3: server time, persistent request card, queue while busy, 60s cooldown after refusal)
   const duels = {}; let pendingOut = null; const inbox = {}; let pendingStart = null;
-  function snap(){ const s = myStats(); return { n: S.name, t: S.t, hp: s.hp, atk: s.atk, def: s.def, crit: s.crit, sk: S.sk, as: S.as, pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 }; }
+  function snap(){ const s = myStats(); return { n: S.name, t: S.t, hp: s.hp, atk: s.atk, def: s.def, crit: s.crit, sk: S.sk, as: S.as, wg: wingK() || '', wl: wingLevel(), wp: wpnOf(S), ak: akxOf(S), hn: hornLv(), tl: tailOn() ? 1 : 0, pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 }; }
   const pvpCDLeft = () => Math.max(0, (S.pvpCD || 0) - Net.now());
   function pvpCooldown(msg){ S.pvpCD = Net.now() + PVP_COOLDOWN; save(); if (msg) toast('⏳ ' + msg, 4000); }
   function challenge(targetId){
@@ -877,12 +1337,12 @@
 
   // ---------------- Update ----------------
   let echo = null; const echoFx = {}; /* v2.12 memory echo: { B, x, y, k, ph } — lives only in memory; S.echoT = next spawn time */
-  function echoTick(){ if ((S.best || 0) < ECHO.from || echo || fight || onHell() || onXeno()) return; const now = Net.now(); if (!S.echoT) { S.echoT = now + ECHO.cd*0.5; return; } if (now < S.echoT) return;
+  function echoTick(){ if ((S.best || 0) < ECHO.from || echo || fight || onHell() || onXeno() || onHvn() || fly) return; const now = Net.now(); if (!S.echoT) { S.echoT = now + ECHO.cd*0.5; return; } if (now < S.echoT) return;
     const pool = echoPool(S); if (!pool.length) return; const fresh = pool.filter(b => !((S.bestiary || {})[b.id] || {}).k); /* never beaten (or never met) first */ const src = fresh.length && Math.random() < ECHO.newBias ? fresh : pool;
     for (let n = 0; n < 24; n++) { const a = Math.random()*Math.PI*2, d = ECHO.dist[0] + Math.random()*(ECHO.dist[1] - ECHO.dist[0]), x = me.x + Math.cos(a)*d, y = me.y + Math.sin(a)*d;
       if (Math.abs(x) > R.WORLD - 200 || Math.abs(y) > R.WORLD - 200 || !canStand(x, y) || xenoOn(x, y) || hellOn(x, y, S)) continue;
       echo = { B: src[Math.floor(Math.random()*src.length)], x, y, x0: x, y0: y, k: ECHO.kMin + Math.random()*(ECHO.kMax - ECHO.kMin), ph: Math.random()*6 }; return; } }
-  let dailyShown = '', dailyT_ = 0;
+  let dailyShown = '', dailyT_ = 0, topT_ = 0;
   function noticeShow(){ const on = typeof NOTICE !== 'undefined' && S.noticeX !== NOTICE.id && Net.now() < NOTICE.until; $('notice').style.display = on ? 'block' : 'none'; document.body.classList.toggle('noticeOn', on); if (!on) return;
     $('noticeTxt').textContent = T(NOTICE.key); $('notice').onclick = e => { if (e.target.id === 'noticeX') return; $('btnSettings').onclick(); };
     $('noticeX').onclick = e => { e.stopPropagation(); S.noticeX = NOTICE.id; save(); noticeShow(); }; }
@@ -896,6 +1356,69 @@
   // ---------------- v2.1 Hư Tinh Đảo ----------------
   const onXeno = () => S.xenoOpen && xenoOn(me.x, me.y);
   const onHell = () => !!S.hgOpen && hellOn(me.x, me.y, S);
+  // ---------------- v2.13 (concept) Heaven · Map 4 ----------------
+  const onHvn = () => !!S.wing && hvnOn(me.x, me.y, S);
+  /* v2.32 see-through: drawn size of the tall scenery [half width, height, lowest drawn point] in world units, measured from the sprites */
+  const DECO_BOX = { angel: [207, 767], halogate: [1555, 2155], colonnade: [360, 660], shrine: [113, 293], cypress: [67, 467], silvertree: [210, 525], oak: [173, 393], firsttemple: [900, 2087], worldsapling: [720, 1593],
+    windmill: [453, 1113], belltower: [273, 1467], treehouse: [533, 1260], scales: [453, 1060], megatower: [333, 3293], hall: [500, 667], palace: [1207, 2160], gateP: [80, 440], gateB: [220, 920, 440], airship: [300, 707, 213],
+    stall: [167, 267], heavengate: [273, 667], column: [27, 273], shelf: [87, 320] };
+  const HOUSE_BOX = [[253, 693], [320, 820], [367, 1127], [207, 540]], DECO_TREE = { silvertree: 1, oak: 1, cypress: 1 };
+  function decoBox(t, ex){ if (t === 'house') return HOUSE_BOX[ex[0] || 0]; if (t === 'spire') return [127, 1.3*(ex[0] || 1200) + 40];
+    if (t === 'cathedral') { const k = ex[0] || 1; return [640*k, 2875*k]; } if (t === 'dome') { const k = ex[0] || 1; return [213*k, 720*k]; } return DECO_BOX[t]; }
+  let fadeAt = 0;
+  let hvnZ = 0, hvnPal = false; /* the Heaven zone you are in (for the entry banner) */
+  function wingK(){ return S.wing && (S.wing.on !== 0 || fly) ? S.wing.k : null; } /* the wings you wear (always shown while flying) */
+  /* v2.16 wing level 0..5: one per region conquered (HVN.wingZones); the last one: all five hidden bosses felled in a single run (S.wingHQ, kept forever). S.wingDev: tester preview only */
+  /* v3.0.1 the hidden wings: yours after all five hidden bosses in one run. They go on at once; the others stay in the wardrobe */
+  function hidWing(on = 1){ if (!S.wing) return; const g = S.wing.got || (S.wing.got = [S.wing.k]); if (g.includes(HVN.wingHid)) return; g.push(HVN.wingHid); if (on) { S.wing.k = HVN.wingHid; S.wing.on = 1; } }
+  function wingLevel(){ if (TESTER && S.wingDev != null) return S.wingDev; const Z = S.hvnZC || {}, n = HVN.wingZones.filter(z => Z[z]).length; return Math.min(5, n); }
+  let fly = null; /* { dir: 'up' | 'down', ph: 'rise' | 'load' | 'land', t } */
+  /* v3.0 once Heaven has fallen there are two of them. The fallen one stays shut until the next update */
+  function heavenPick(){ if (fly || fight || !S.wing) return; modal(`<h2>${T('hvPick')}</h2><div class="hvPick"><button class="hvCard" id="hvGoA"><canvas id="hvCvA" width="510" height="315"></canvas><b>${T('hvWhole')}</b><small>&nbsp;</small></button><button class="hvCard shut" id="hvGoB" aria-disabled="true"><canvas id="hvCvB" width="510" height="315"></canvas><b>${T('hvBroken')}</b><small>${T('hvBrokenS')}</small></button></div><div class="row"><button class="btn" data-close>${T('close')}</button></div>`);
+    const A = $('hvCvA'), B = $('hvCvB'); let rat = 0, l0 = performance.now(); const loop = n => { if (!document.body.contains(A)) return; rat = Math.max(0, rat - (n - l0)/500); l0 = n; R.heavenCard(A, false, time); R.heavenCard(B, true, time, rat); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+    $('hvGoA').onclick = () => { closeModal(); flyStart('up'); }; $('hvGoB').onclick = () => { rat = 1; sfx.chains(); }; }
+  function flyStart(dir){ if (fly || fight || !S.wing) return; fly = { dir, ph: 'rise', t: 0 }; closeModal(); sfx.transform(); }
+  function flyTick(dt){ if (!fly) return; fly.t += dt; const F_ = fly, ease = k => k*k*(3 - 2*k);
+    if (F_.ph === 'rise') { me.lift = 420*ease(Math.min(1, F_.t/1.3)); if (F_.t >= 1.3) { F_.ph = 'load'; F_.t = 0; const el = $('hvnLoad'); el.querySelector('b').textContent = T(F_.dir === 'up' ? 'hvnName' : 'earthName'); el.querySelector('i').textContent = T(F_.dir === 'up' ? 'hvnLoad' : 'earthLoad'); el.style.display = 'flex';
+        if (F_.dir === 'up') { const [ax, ay] = hvnIsleAt(1, 1); me.x = ax; me.y = ay; echo = null; } else { me.x = EXILE.x; me.y = EXILE.y + 170; room = null; } cam.x = me.x; cam.y = me.y; } }
+    else if (F_.ph === 'load') { $('hvnBar').style.width = Math.min(100, F_.t/1.4*100) + '%'; if (F_.t >= 1.4) { F_.ph = 'land'; F_.t = 0; $('hvnLoad').style.display = 'none'; } }
+    else { me.lift = 420*(1 - ease(Math.min(1, F_.t/1.4))); if (F_.t >= 1.4) { me.lift = 0; fly = null; flash('#fff6d0', 0.6); Net.sendMe(meNet(), true); if (F_.dir === 'up') { zoneTitle(T('hz1'), T('hvnName')); hvnZ = 1; reveal = { t: 0 }; } } } }
+  // v2.13.5 rooms, Pokémon style: walk into a door → fade to black → you are in the room; step on the mat at the bottom → back outside
+  let room = null, rtr = null, lastHw = 1, dangerK = 0, dangerS = 0, dtR = 0.016, lastDT = 0; /* room = { kind, back: [x, y], armed }, rtr = { t, go } fade transition */
+  function roomGo(fn){ if (!rtr) rtr = { t: 0, go: fn, done: false }; }
+  function roomTick(dt){ allerTick(dt);
+    if (rtr) { rtr.t += dt; if (!rtr.done && rtr.t >= 0.28) { rtr.done = true; rtr.go(); cam.x = me.x; cam.y = me.y; if (room) { const R0 = HVN.rooms[room.kind]; if (!R0.maze) { cam.x = R0.x; cam.y = R0.y - R0.h/2; } } } if (rtr.t >= 0.56) rtr = null; return; }
+    if (fly || fight || !onHvn()) return;
+    if (inMaze()) return;   /* the library looks after its own doors (mazeTick) */
+    if (room) { const R0 = HVN.rooms[room.kind]; if (!room.armed && (!me.moving || Math.hypot(me.x - room.ax, me.y - room.ay) > 250)) room.armed = true; /* armed once you stop, or walk away from where you arrived */
+      if (!room.armed) return;
+      if (R0.door && me.vy > 0 && me.y > R0.y - 70 && Math.abs(me.x - R0.x) < R0.door) { if (hvLocked()) { me.y = R0.y - 74; hvRattle(); return; }
+        const b = room.back; synth('door'); roomGo(() => { me.x = b[0]; me.y = b[1] + 90; room = null; }); return; }
+      const st = R0.stairs; if (st && me.vy < 0 && Math.abs(me.x - R0.x - st[0]) < 110 && me.y < R0.y + st[1] + 30 && me.y > R0.y + st[1] - 120) { const R1 = HVN.rooms[st[2]], s1 = R1.stairs;
+        synth('door'); roomGo(() => { room.kind = st[2]; me.x = R1.x + s1[0]; me.y = R1.y + s1[1] + 170; room.ax = me.x; room.ay = me.y; room.armed = false; zoneTitle(T('hvnRm_' + st[2]), '', 1); }); }
+      return; }
+    if (inYard()) { const [ox, oy] = hvnPt(hvnZone(5), LIB_YARD.x, 0);   /* v2.38 the back yard: the Library's back door to the north, the bridge to the Ruins to the west */
+      if (!yardArmed && (!steering() || me.y > oy + LIB_YARD.y0 + 480)) yardArmed = 1;   /* armed once you let go, or walk off */
+      if (yardArmed && me.moving && me.vy < 0 && Math.abs(me.x - ox) < 230 && me.y < oy + LIB_YARD.y0 + 80) {
+        if (!libDone()) { if (time - lockT > 1.8) { lockT = time; synth('lock'); me.shake = Math.max(me.shake || 0, 3); toast('✦ ' + T('libLocked'), 2200); } }
+        else if (yardGate >= 0.85) { synth('door'); roomGo(yardBack); } }
+      return; }
+    { const [lx, ly] = libDoor(); if (Math.abs(me.x - lx) < 300 && me.y > ly - 10 && me.y < ly + 75 && me.moving && me.vy < 0) {   /* v2.34 the great door */
+        if (!libFree()) { if (time - lockT > 1.8) { lockT = time; synth('lock'); me.shake = Math.max(me.shake || 0, 3); toast('✦ ' + T('libLocked'), 2200); } return; }
+        if (libGate < 0.85) return;   /* wait for it to open */
+        synth('door'); roomGo(() => mazeEnter([lx, ly])); return; } }
+    for (const d of hvnDoors()) if (Math.abs(me.x - d.x) < d.w && me.y > d.y - 4 && me.y < d.y + 55 && me.moving && me.vy < 0) { const R0 = HVN.rooms[d.room];
+      synth('door'); roomGo(() => { me.x = R0.x; me.y = R0.y - 110; room = { kind: d.room, back: [d.x, d.y], armed: false, ax: me.x, ay: me.y }; zoneTitle(allerHome() ? T('allerHome') : T('hvnRm_' + d.room), '', d.room !== 'palace');
+        if (hvLocked()) { synth('lock'); toast(T('hvLockShut'), 2600); } }); return; } }
+  const roomBlack = () => !rtr ? 0 : rtr.t < 0.28 ? rtr.t/0.28 : 1 - (rtr.t - 0.28)/0.28;
+  const flyWhite = () => !fly ? 0 : fly.ph === 'rise' ? Math.max(0, (fly.t - 0.8)/0.5) : fly.ph === 'load' ? 1 : Math.max(0, 1 - fly.t/0.5);
+  function exileSt(){ const g = MAX_TITLE + TOWER_TOP - 1, st = Object.assign({}, F.boss(g)), m = TOWER_HELL_M*towerElMult(TOWER_TOP)*EXILE.mult; /* ≈ the Tower 150 boss block (guardian + hell era + jail), ×EXILE.mult, without its Karma Mirror */
+    st.hp *= 1.3*m*JAIL.hpK; st.atk *= 1.15*m*JAIL.atkK; st.def *= m; return st; }
+  function startExile(){ beginBossFight({ kind: 'exile', i: 0, g: S.t, B: EXILE, st: exileSt(), form: 8, jump: 1, el: EXILE.el }); fight.Rt.name = S.lang === 'vi' ? EXILE.vi : EXILE.en; }
+  function openWingPick(){ let sel = S.wing.k; const draw = () => { const ch = window.__prevCh; if (ch) { ch.wing = sel; ch.wingLv = 3; } document.querySelectorAll('[data-wk]').forEach(b => b.classList.toggle('on', b.dataset.wk === sel)); };
+    modal(`<h2 style="color:#ffe9a0">🪽 ${T('wingPick')}</h2><p class="muted">${T('wingPickD')}</p><canvas id="prevCv" width="260" height="230"></canvas><div class="wGrid">${WING_BASIC.map(k => `<button class="wItem" data-wk="${k}"><b>${esc((WING_NAMES[k] || {})[S.lang] || k)}</b></button>`).join('')}</div><div class="row"><button class="btn gold" id="wingTake">${T('wingTake')}</button></div>`);
+    previewChar(S.t, S.sk, S.as); draw(); document.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => { sel = b.dataset.wk; draw(); });
+    $('wingTake').onclick = () => { S.wing = { k: sel, on: 1, got: [sel] }; save(); Net.sendMe(meNet(), true); closeModal(); sfx.title(); toast('🪽 ' + T('wingGot').replace('{n}', WING_NAMES[sel][S.lang]), 6000); }; }
   let xenoRes = 1;
   function xenoTick(dt){
     if (scene !== 'world' || !onXeno()) return; S.xeno = S.xeno || { lv: 0, xp: 0 };
@@ -922,7 +1445,7 @@
   const hallPos = i => [hellMidX(hallY(i)) + (HALL_DUO[i] ? 170 : 0), hallY(i) - 90], guardPos = i => [hellMidX(hallY(i)) - 200, hallY(i) - 40], aviPos = () => [hellMidX(aviciY()), aviciY() - 90], altarPos = () => [hellMidX(hallY(0)) + 330, hallY(0) + 140], wheelPos = () => [hellMidX(hallY(0)) - 330, hallY(0) + 140], bossKey = (i, gd) => i === 'av' ? 'av' : 'h' + i + (gd ? 'g' : 'k'), isDead = k => !!((S.hell || {}).dead || {})[k],
     aliveConquered = () => { const H = S.hell || {}; let n = 0; for (let i = 0; i < Math.min(H.cl || 0, HELL.halls); i++) { if (!isDead(bossKey(i))) n++; if (HALL_DUO[i] && !isDead(bossKey(i, 1))) n++; } if (H.avici && !isDead('av')) n++; return n; }, sealPos = i => [hellMidX(hallY(i) + HELL.plaza), hallY(i) + HELL.plaza - 30];
   const inPlaza = (x, y) => { for (let i = 0; i < HELL.halls; i++) if (Math.hypot(x - hellMidX(hallY(i)), (y - hallY(i))*1.3) < HELL.plaza + 40) return true; return y < HELL.y0 + 420; }; // safe zones: halls + Nại Hà bridge
-  let encT = 0; const petPos = { x: 0, y: 0 }, petSt = { v: 0, face: 1, ph: 0 }, PET_FLY = new Set(['p_phoenix', 'p_thawk', 'p_eagle', 'p_bat', 'p_koi']);
+  const petPos = { x: 0, y: 0 }, petSt = { v: 0, face: 1, ph: 0 }, PET_FLY = new Set(['p_phoenix', 'p_thawk', 'p_eagle', 'p_bat', 'p_koi']);
   let ghostT = 0, ghostGone = null; // v2.10.10 easter egg
   function ghostTick(dt){ const g = ghostSpot(S, Net.now()); if (!g || S.ghostW === g.w) { ghostT = 0; return; }
     if (Math.hypot(me.x - g.x, me.y - g.y) > GHOST.near) { ghostT = Math.max(0, ghostT - dt); return; }
@@ -934,7 +1457,7 @@
     if (!on) return; ghostTick(dt); const H = hellS(), safe = inPlaza(me.x, me.y);
     const ev = hellEventAt(Net.now()), em = ev.active ? HELL_EV.mult : 1; // v2.10.4 Huyết Nguyệt: ×5 encounter speed
     if (!safe) H.enc = Math.min(100, H.enc + (me.moving ? ENC.move : ENC.idle)*em*dt);
-    encT += dt; if (encT >= 1) { encT = 0; if (!safe && (H.enc >= 100 || Math.random() < Math.pow(H.enc/100, ENC.pow)*ENC.k)) { H.enc = 0; startHellMob(); } }
+    if (!safe && encHit(H.enc, dt)) { H.enc = 0; startHellMob(); }
     const w = Math.round(H.enc), html = `⚠ ${T('enc')} <span class="encBar"><i style="width:${w}%"></i></span> ${w}% · ✨ ${fmt(H.dust)}` + (ev.active ? ` · <b style="color:#ff6050">🌕 ${T('hellEv')} ×${HELL_EV.mult} ${mmss(ev.endsAt - Net.now())}</b>` : ` · <small>🌕 ${T('hellEv')} ${mmss(ev.nextAt - Net.now())}</small>`); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
   function hellEnter(){ const H0 = hellS(); if ((H0.cl || 0) > 0 && !hellEnter._pick) { // v2.10.4 waypoints: start at the bridge or any conquered Hall
       let b = `<button class="btn" data-wp="-1">🌉 ${T('wpBridge')}</button>`; for (let i = 0; i < Math.min(H0.cl, HELL.open); i++) b += `<button class="btn" data-wp="${i}">🔥 ${HALLS[i][S.lang]}</button>`;
@@ -968,8 +1491,8 @@
   function lightBrazier(i){ const H = hellS(), b = AV_BRAZIERS[i]; H.avFire = H.avFire || []; if (H.avFire.includes(b.el)) return;
     if (b.el !== AVICI.phases[H.avFire.length]) { H.avFire = []; flash('#000', 0.8); sfx.lose(); save(); return; } // wrong → every flame dies
     H.avFire.push(b.el); flash(EL_COL[b.el] || '#ff6040', 0.35); sfx.transform(); if (avSolved()) setTimeout(() => { flash('#ff2010', 1); sfx.title(); }, 400); save(); }
-  function checkTop(){ // v2.9: the highest point of this version → "await the next update" (once per version)
-    const H = S.hell || {}; if (!H.avici || towerFloor(S.t) <= TOWER_TOP || S.topSeen === GAME_VERSION) return; S.topSeen = GAME_VERSION; save();
+  function checkTop(){ // v2.45 the pillar of light: told once in a lifetime, never to someone who already has wings
+    if (S.topSeen || S.wing || S.best < HVN.need) return; S.topSeen = GAME_VERSION; save();
     setTimeout(() => { flash('#ffe8a0', 1.2); sfx.title(); modal(`<h2 style="color:#ffe8a0">🏔 ${T('topT')}</h2><p>${esc(T('topD'))}</p><div class="row"><button class="btn gold" data-close>OK</button></div>`); }, 2500); }
   function openWheel(){ const H = hellS(), left = aliveConquered(), n = (H.cyc || 0) + 1, ok = H.cl >= HELL_REB.needCl && left === 0; // v2.10.5: revive defeated bosses only
     modal(`<h2>☸ ${T('hellReb')}</h2><p>${esc(T('rebDesc'))}</p>${H.cyc ? `<p class="muted">${T('hellCyc').replace('{n}', H.cyc)}</p>` : ''}
@@ -1002,7 +1525,8 @@
     fight.Rt.name = `${T('hgGuard')} · ${B[S.lang]}`; fight.intro = [`☠ ${T('hgName')}`].concat(fight.intro); }
   function startXeno(i){ const B = XENO_BOSSES[i], st = F.boss(B.ref);
     beginBossFight({ kind: 'xeno', i, g: S.t, mechG: B.ref, B, st, form: 11, jump: 1 }); }
-  function canStand(x, y){
+  function canStand(x, y, free){
+    if (S.wing && hvnOn(x, y, S)) return free || !hvnBlocked(x, y); // v2.13 Heaven · v2.22.1 walls and blocks are solid (free: you are already inside one, so walk out)
     if (S.hgOpen && hellOn(x, y, S)) return true; // v2.7 Map 3
     if (Math.abs(x) <= R.WORLD && Math.abs(y) <= R.WORLD) return true;
     if (S.xenoOpen) { if (Math.abs(x - XENO.x) <= XENO.road && y <= -R.WORLD + 200 && y >= XENO.y + 1600) return true; if (xenoOn(x, y)) return true; } // v2.1 bridge + Xeno Isle
@@ -1010,26 +1534,44 @@
     if (x >= R.WORLD - 200 && x <= SANCTUM.x && Math.abs(y - SANCTUM.y) <= SANCTUM.road) return true;
     return Math.hypot(x - SANCTUM.x, y - SANCTUM.y) <= SANCTUM.radius;
   }
+  let barSaid = 0, reveal = null; /* v2.20 reveal: the first look at Heaven after flying up */
   function updateWorld(dt){
     if ((dailyT_ += dt) > 60) { dailyT_ = 0; dailyCheck(); } /* new day while playing */
-    if (repPend) { if (fight) repPend = false; else if ($('modal').style.display !== 'flex' && $('ending').style.display === 'none' && scene === 'world') { if ((repWait += dt) > 0.6) { repPend = false; repWait = 0; showRep(); } } else repWait = 0; } /* v2.12.8 report after the fight, waits for other popups */
+    if (!S.topSeen && !S.wing && S.best >= HVN.need && (topT_ += dt) > 8) { topT_ = 0; if (!fight && !fly && $('modal').style.display !== 'flex') checkTop(); } /* v2.13 */
+    if (repPend) { if (fight) repPend = false; else if ($('modal').style.display !== 'flex' && $('ending').style.display === 'none' && scene === 'world' && performance.now() > whisperEnd) { if ((repWait += dt) > 0.6) { repPend = false; repWait = 0; showRep(); } } else repWait = 0; } /* v2.12.8 report after the fight, waits for other popups */
+    flyTick(dt);
     echoTick(); if (echo) { echo.ph += dt; echo.x = echo.x0 + Math.sin(echo.ph*0.4)*60; echo.y = echo.y0 + Math.cos(echo.ph*0.3)*30; } /* v2.12 */
     let dx = 0, dy = 0;
     if (keys['w'] || keys['arrowup']) dy -= 1; if (keys['s'] || keys['arrowdown']) dy += 1;
     if (keys['a'] || keys['arrowleft']) dx -= 1; if (keys['d'] || keys['arrowright']) dx += 1;
     if (joy.on && Math.hypot(joy.dx, joy.dy) > 8) { dx = joy.dx/60; dy = joy.dy/60; }
+    if (fly || rtr || strike || downfall || olyGo || woodTurn || skyTurn) { dx = 0; dy = 0; }
+    me.vy = dy; me.want = 0;
     const m = Math.hypot(dx, dy); me.moving = m > 0.1; const prevX = me.x, prevY = me.y;
-    if (me.moving) { const sp = F.speed(S.t); me.x += dx/Math.max(1, m)*sp*dt; me.y += dy/Math.max(1, m)*sp*dt; S.stats.dist = (S.stats.dist || 0) + sp*dt*Math.min(1, m); if (Math.abs(dx) > 0.1) me.face = dx > 0 ? 1 : -1; me.phase += dt*11; }
-    if (!canStand(me.x, me.y)) { if (canStand(me.x, prevY)) me.y = prevY; else if (canStand(prevX, me.y)) me.x = prevX; else { me.x = prevX; me.y = prevY; } }
-    if (!canStand(me.x, me.y)) { me.x = Math.max(-R.WORLD, Math.min(R.WORLD, me.x)); me.y = Math.max(-R.WORLD, Math.min(R.WORLD, me.y)); }
+    const inM = inMaze(), tk = TESTER && onHvn() ? (keys['shift'] ? Math.max(3, tSpd) : tSpd) : 1;
+    const free = !inM && onHvn() && hvnBlocked(prevX, prevY), stand = inM ? (x, y) => HVL.walk(maze, x, y) : (x, y) => canStand(x, y, free);
+    if (me.moving) { const stride = !inM && !room && onHvn() ? (olyWalk(me.x, me.y) || ((woodNear(me.x, me.y) || skyNear(me.x, me.y)) && hvnWhere(me.x, me.y, S) === 2) ? (woodHome(me.x, me.y, S) ? 2 : OLY_STRIDE) : Math.min(1.6, hvnWhere(me.x, me.y, S).pace || 1)) : 1;   /* v2.39 the long bridges carry you a little faster */
+      const sp = F.speed(S.t)*tk*stride, vx = dx/Math.max(1, m)*sp*dt, vy = dy/Math.max(1, m)*sp*dt; me.want = Math.hypot(vx, vy)/tk; const n = Math.max(1, Math.ceil(Math.hypot(vx, vy)/30));   /* small steps: no slipping through a wall when fast */
+      for (let i = 0; i < n; i++) { const px = me.x, py = me.y; me.x += vx/n; me.y += vy/n; if (!stand(me.x, me.y)) { if (stand(me.x, py)) me.y = py; else if (stand(px, me.y)) me.x = px; else { me.x = px; me.y = py; }
+          if (me.x === px && me.y === py && !inM && onHvn()) { const sx_ = vx/n, sy_ = vy/n; for (const q of [0.5, 1, 1.6]) { let ok = 0; for (const e of [1, -1]) { const nx = px + sx_*0.7 - sy_*q*e*0.7, ny = py + sy_*0.7 + sx_*q*e*0.7; if (stand(nx, ny)) { me.x = nx; me.y = ny; ok = 1; break; } } if (ok) break; } } } }   /* v2.43 along a slanted bridge you slide on its edge instead of stopping */
+      S.stats.dist = (S.stats.dist || 0) + F.speed(S.t)*dt*Math.min(1, m); if (Math.abs(dx) > 0.1) me.face = dx > 0 ? 1 : -1; me.phase += dt*11; }
+    else if (inM) HVL.settle(maze, me);
+    if (!inM && !canStand(me.x, me.y, free)) { me.x = Math.max(-R.WORLD, Math.min(R.WORLD, me.x)); me.y = Math.max(-R.WORLD, Math.min(R.WORLD, me.y)); }
+    const barred = onHvn() && hvnBarred(S, prevX, prevY, me.x, me.y); if (barred) { me.x = prevX; me.y = prevY; if (performance.now() > barSaid) { barSaid = performance.now() + 2500; toast('✦ ' + T(barred.msg || 'hvGuard'), 2000); if (barred.key) sfx.chains(); } } /* v2.20 */
     xenoTick(dt); hellTick(dt);
+    if (onHvn()) { const w = hvnWhere(me.x, me.y, S), zid = typeof w === 'number' ? w : 0; if (zid && zid !== hvnZ && zid !== 8) { hvnZ = zid; const oL = zid === 4 && olyLayerAt(me.x, me.y); if (oL && oL.i) zoneTitle(oL[S.lang], T('hz4')); else zoneTitle(T(zid === 5 && inYard() ? 'hvnRm_yard' : 'hz' + zid), zid === 7 ? T('hz7s') : ''); } } else hvnZ = 0; /* v2.13.1 zone title */
+    roomTick(dt); if (maze && !room) maze = null; mazeTick(dt); olyTick(dt); woodTick(dt); hvTick(dt); hvStrikeTick(dt); fallTick(dt); /* v2.13.5 doors and rooms · v2.14.0 Heaven runs */
+    if (onHvn()) HVN.feathers.forEach(([zf, fx, fy], i) => { S.hvnF = S.hvnF || []; const [px, py] = hvnPt(hvnZone(zf), fx, fy); if (!S.hvnF.includes(i) && Math.hypot(me.x - px, me.y - py) < 70) { S.hvnF.push(i); save(); sfx.find(); toast(T('featherGot').replace('{n}', S.hvnF.length).replace('{m}', HVN.feathers.length)); } });
+    { const t = $('hvnTest'), on = TESTER && onHvn() && (!room || inMaze()) && !fight; t.style.display = on ? '' : 'none'; if (on && t.textContent !== 'TEST') t.textContent = 'TEST'; }
+    { const b = $('hvnBtn'), hv = onHvn(), show = !!S.wing && !fly && !fight && !room && (hv || (Math.abs(me.x) <= R.WORLD && Math.abs(me.y) <= R.WORLD)), l = hv ? T('flyDown') : T('flyUp');
+      if (b.style.display !== (show ? 'block' : 'none')) b.style.display = show ? 'block' : 'none'; if (show && b.textContent !== l) { b.textContent = l; b.dataset.d = hv ? 'down' : 'up'; } }
     gainXP(dt);
     // discoveries
     WELLS.forEach(([x, y], i) => { if (!S.wells.includes(i) && Math.hypot(me.x - x, me.y - y) < 80) { S.wells.push(i); save(); sfx.find(); toast('💧 ' + T('wellFound')); } });
     STELAE.forEach(([x, y], i) => { if (!S.stelae.includes(i) && Math.hypot(me.x - x, me.y - y) < 60) { S.stelae.push(i); save(); sfx.find(); toast(`🗿 ${T('stoneFound')}<br><i>${esc(STELAE_LORE[i][S.lang])}</i>`, 7000); } });
     // v1.1 event gate + rift discovery
     const ev = eventAt(Net.now());
-    if (ev.active && S.buffEv !== ev.idx) {
+    if (ev.active && S.buffEv !== ev.idx && !onHvn()) {
       if (announcedEv !== ev.idx) { announcedEv = ev.idx; sfx.find(); toast('✨ ' + esc(T('eventSpawn').replace('{n}', ev.type[S.lang])), 6000); }
       if (Math.hypot(me.x - ev.x, me.y - ev.y) < 95) { S.buffEv = ev.idx; S.stats.events = (S.stats.events || 0) + 1; S.buffUntil = Net.now() + ev.type.min*60000; if (ev.type.resetRifts) { S.riftCD = {}; setTimeout(()=>toast('🩸 ' + T('riftsReset')), 1500); }
         save(); sfx.event(); flash(`hsl(${ev.type.h},100%,70%)`, 0.9); bigBanner(ev.type[S.lang], '×5', `hsl(${ev.type.h},100%,70%)`, '', T('eventGot').replace('{m}', ev.type.min)); }
@@ -1043,7 +1585,7 @@
         const info = on && xl < XENO_LV_MAX ? [xenoInCrater(me.x, me.y) ? T('xenoCrater') : '', xenoRes > 1 ? T('xenoRes').replace('{n}', xenoRes.toFixed(2)) : ''].filter(Boolean).join(' · ') : ''; // v2.10.13: crater/resonance only boost Xeno points → hidden at the cap if ($('hXenoInfo').textContent !== info) $('hXenoInfo').textContent = info;
         $('xenoFill').style.width = Math.min(100, ((S.xeno || {}).xp || 0)/XENO_NEED(xl)*100) + '%'; }
       const offMap = Math.abs(me.x) > R.WORLD || Math.abs(me.y) > R.WORLD, nearGate = S.xenoOpen && Math.hypot(me.x - XENO.gate[0], me.y - XENO.gate[1]) < 260;
-      const mode = S.xenoOpen && me.y < -R.WORLD && offMap ? 'back' : nearGate ? 'go' : '', b = $('xenoBtn');
+      const mode = S.xenoOpen && me.y < -R.WORLD && offMap && !onHvn() && !fly ? 'back' : nearGate ? 'go' : '', b = $('xenoBtn');
       if (b.style.display !== (mode ? 'block' : 'none')) b.style.display = mode ? 'block' : 'none'; if (mode) { const l = mode === 'back' ? T('xenoBack') : T('xenoGo'); if (b.textContent !== l) b.textContent = l; b.dataset.m = mode; } }
     { const b = $('hellBtn'), on = onHell(), cm = $('capMsg'); if (cm.style.visibility !== (on ? 'hidden' : '')) cm.style.visibility = on ? 'hidden' : ''; if (b.style.display !== (on ? 'block' : 'none')) { b.style.display = on ? 'block' : 'none'; b.textContent = '🔥 ' + T('hellBack'); } } // v2.7
     RIFTS.forEach(([x, y], i) => { S.riftSeen = S.riftSeen || []; if (!S.riftSeen.includes(i) && Math.hypot(me.x - x, me.y - y) < 700) { S.riftSeen.push(i); save(); } });
@@ -1051,7 +1593,7 @@
     for (const id in others) { const o = others[id]; const ox = o.x, oy = o.y; o.x += (o.tx - o.x)*Math.min(1, dt*10); o.y += (o.ty - o.y)*Math.min(1, dt*10);
       o.moving = !!o.mv; o.face = o.f; if (o.moving) o.phase = (o.phase||0) + dt*11; }
     Net.sendMe(meNet());
-    if (S.trans && transEff(S) > 0) { S.Ef = (S.Ef || 0) + transEff(S)*(buffOn() ? EVENT_ESS : 1)/3600*dt*(me.moving ? 1 : TRANS.stand); /* v2.10.19: ×3 during the Map-1 ×5 aura buff */ if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } } // v2.2 Essence flows with aura
+    if (S.trans && transEff(S) > 0 && !onHvn()) { S.Ef = (S.Ef || 0) + transEff(S)*(buffOn() ? EVENT_ESS : 1)/3600*dt*(me.moving ? 1 : TRANS.stand); /* v2.10.19: ×3 during the Map-1 ×5 aura buff */ if (S.Ef >= 1) { const k = Math.floor(S.Ef); S.E += k; S.Ef -= k; } } // v2.2 Essence flows with aura
     { const k = me.moving ? 1 : TRANS.stand, ev = onXeno() && xenoInCrater(me.x, me.y) && xenoEventAt(Net.now()).active && xenoEvState(S) === 'ok' ? Math.max(transEff(S), XENO_EV.base)*(S.trans ? XENO_EV.mult - 1 : XENO_EV.mult) : 0; // v2.10.13: show the boosted flow during Mưa Sao Hư Tinh
       const rate = (S.trans ? transEff(S)*(buffOn() ? EVENT_ESS : 1) : 0) + ev, el = $('hTrans'), txt = S.trans || ev ? T('transHud').replace('{x}', fmt(rate*k)) + (ev ? ' ✦' : '') + ` · 💠 ${fmt(S.E)}` : ''; if (el.textContent !== txt) { el.textContent = txt; el.style.display = txt ? 'block' : 'none'; } }
     { const [ax, ay] = xenoAbs(XENO_SPOTS.core), show = !S.trans && onXeno() && Math.hypot(me.x - ax, me.y - ay) < 420, b = $('transBtn'); if (b.style.display !== (show ? 'block' : 'none')) { b.style.display = show ? 'block' : 'none'; b.textContent = T('transDo'); } }
@@ -1059,17 +1601,219 @@
     if (saveT > 5) { saveT = 0; save(); } if (lbT > 20) { lbT = 0; pushLB(); }
   }
 
+  /* v2.30 near a colossus the camera draws back and looks up, so you can take it in (in and out at different distances, so it never flickers) */
+  let giant = null, giantSpots = null, panK = 0, peek = null, inG = null; const peekAt = {};
+  /* v2.33 a colossus is shown once, from far away, when you first come near; then the view comes back to you */
+  function giantPeek(dt){ const g = nearGiant(); if (g !== inG) { if (inG) peekAt[inG.id] = time; if (g && !(time - peekAt[g.id] < 60)) peek = { g, t: 0 }; inG = g; }
+    if (peek && ((peek.t += dt) > 2.8 || (room && !inMaze()) || fight || peek.g !== inG)) peek = null; return peek && peek.g; }
+  const giantMap = id => R.bossFrame && R.bossFrame[id] && R.bossFrame[id].map, giantReach = id => (giantMap(id) || {}).reach || (id === HVN.top.boss ? 300 : 280);
+  function giants(){ if (giantSpots) return giantSpots; giantSpots = []; const add = (id, x, y) => { const m = giantMap(id); if (m) giantSpots.push({ id, x, y, ...m }); };
+    for (const z of HVN.zones) for (const [id, dx, dy] of z.boss) add(id, ...hvnPt(z, dx, dy)); add(HVN.top.boss, HVN.x + HVN.top.dx, HVN.y + HVN.top.dy - 300); return giantSpots; }
+  /* v2.44.1 a felled keeper fades away and stays gone until the run ends (bye: when it fell, for the fading) */
+  const bye = {}, BYE = 2.4, byeK = id => !hvS().kills[id] ? 1 : bye[id] === undefined ? 0 : Math.max(0, 1 - (time - bye[id])/BYE), gone = id => byeK(id) <= 0;
+  function nearGiant(){ if (!onHvn()) return (giant = null);
+    if (inMaze()) { const K = hvS().kills;
+      for (const [id, rx, ry] of HVN.rooms.maze.boss) { const fr = R.bossFrame && R.bossFrame[id]; if (!fr || !fr.body || K[id]) continue; const x = HVN.rooms.maze.x + rx, y = HVN.rooms.maze.y + ry; if (Math.hypot(me.x - x, me.y - y) < (fr.map.near || 2300)) return (giant = giant && giant.id === id && giant.x === x ? giant : { id, x, y, ...fr.map }); }
+      return (giant = null); }
+    if (room) return (giant = null); if (giant && !gone(giant.id) && hvBossShown(giant.id, S) && Math.hypot(me.x - giant.x, me.y - giant.y) < giant.near + 350) return giant;
+    return (giant = giants().find(g => Math.hypot(me.x - g.x, me.y - g.y) < g.near && !gone(g.id) && hvBossShown(g.id, S)) || null); }
+
+  /* v2.40 Mount Olympus: stairs between the layers. The way up opens once the layer's keeper has fallen in this run */
+  let olyGo = null, olyOn = '', olySaid = 0; const OLY_CLIMB = 1.3;
+  function olyTick(dt){
+    if (!onHvn()) { olyGo = null; olyOn = ''; return; }
+    if (olyGo) { const G = olyGo; G.t += dt; if (!G.moved && G.t >= OLY_CLIMB/2) { G.moved = 1; const L = OLY[G.to]; me.x = L.cx + G.at[0]; me.y = L.cy + G.at[1]; cam.x = me.x; cam.y = me.y; hvnZ = 4; giant = null; inG = null; peek = null; zoneTitle(L[S.lang], T('hz4')); } if (G.t >= OLY_CLIMB) olyGo = null; return; }
+    const L = !room && !fight && !fly && olyLayerAt(me.x, me.y); if (!L) { olyOn = ''; return; }
+    const H = hvS(), near = (p, r) => Math.hypot(me.x - L.cx - p[0], me.y - L.cy - p[1]) < r;
+    if (L.seed && !(H.oSeed || {})[L.i] && near(L.seed, 150)) { (H.oSeed || (H.oSeed = {}))[L.i] = 1; sfx.find(); toast('✦ ' + T('olySeed'), 2200); save(); }   /* v2.41 */
+    const spot = L.i === OLY_UNDER - 1 && olyDown(S, L.boss) && near(OLY_HOME, 150) ? 'home' : L.i < OLY_UNDER - 1 && near(OLY_UP, 200) ? 'up' : L.i > 0 && near(OLY_DOWN, 200) ? 'down' : L.i === 0 && near(OLY_STATUE, 250) ? 'bowl' : '';
+    if (spot === olyOn) return; olyOn = spot; if (!spot) return;
+    const go = (to, p, up) => { olyGo = { t: 0, to, at: p, up }; sfx.find(); };
+    if (spot === 'up') { if (olyDown(S, L.boss)) go(L.i + 1, OLY_FROM_BELOW, true); else if (performance.now() > olySaid) { olySaid = performance.now() + 4000; sfx.chains(); toast('✦ ' + T('olySealed'), 2000); } }
+    else if (spot === 'bowl') {   /* v2.41 she opens the way down only for a full bowl, once the summit has been taken */
+      const n = Object.keys(H.oSeed || {}).length;
+      if (H.oOpen || (n >= OLY_UNDER && olyDown(S, OLY[OLY_UNDER - 1].boss) && hvWoken(S, 'h_hades'))) { if (!H.oOpen) { H.oOpen = 1; save(); flash('#300010', 1); sfx.chains(); toast('✦ ' + T('olyBowl3'), 4000); } go(OLY_UNDER, OLY_FROM_BELOW, false); }
+      else toast(T(n === 0 ? 'olyBowl0' : n < OLY_UNDER ? 'olyBowl1' : 'olyBowl2'), 2600); }
+    else if (spot === 'home') go(0, OLY_HOME, false);   /* v2.42 the whole mountain in one step */
+    else if (L.i === OLY_UNDER) go(0, [OLY_STATUE[0], OLY_STATUE[1] + 420], true);
+    else go(L.i - 1, OLY_FROM_ABOVE, false);
+  }
+
+  /* v2.42 the Sun-Moon wheel: it turns where you can see it, then the sky goes over and the other ways stand */
+  let landHere = "";   /* v2.47 the wing or the day you are on */
+  let woodTurn = null, woodHere = -1; const woodT0 = () => woodTurn.slow ? 2.6 : 0.8, woodFlipAt = () => woodTurn.hold ? 0 : (woodTurn.t - woodT0())/2;
+  /* how far round the wheel is, 0 day … 1 night. Once the tree has fallen it turns heavily, and a hand on it in the middle can stop it there */
+  const woodAt = () => { if (!woodTurn) return null; const W_ = woodTurn, t = Math.min(1, W_.t/(W_.slow ? 2.6 : 1.2)), u = W_.hold ? W_.hold[1] + (0.5 - W_.hold[1])*Math.min(1, W_.t/0.5) : W_.from + (W_.to - W_.from)*(W_.slow ? t : t*t*(3 - 2*t)); return u; };
+  function woodSpin(i){ if (woodTurn) { if (woodTurn.slow && !woodTurn.hold && !woodTurn.miss) { const u = woodAt(); if (Math.abs(u - 0.5) < 0.2) { woodTurn.hold = [1, u]; woodTurn.t = 0; synth('libSeal'); me.shake = Math.max(me.shake || 0, 6); } else { woodTurn.miss = 1; synth('lock'); } } return; }
+    woodTurn = { t: 0, i, slow: skyCalls(S) ? 1 : 0, from: woodNight(S) ? 1 : 0, to: woodNight(S) ? 0 : 1, done: false }; synth(woodTurn.to ? 'woodNight' : 'woodDay'); me.shake = Math.max(me.shake || 0, 4); }
+  function woodStill(i){ const H = hvS(); (H.still || (H.still = {}))[i] = 1; toast('◐ ' + T('skyHalf'), 3200); const n = skyStill(S); flash('#ffe0ff', 0.4 + n*0.12); if (n >= WOOD_WHEELS.length) { skyBegin(); synth('libBridge'); hvWhisperIn(1500, 'skyBow'); } else synth('libOpen'); save(); }
+  const skyBegin = () => { const H = hvS(), s = 1 + Math.floor(Math.random()*999983); H.sky = { s, h: skyPuz(s).from, done: 0 }; };   /* a new riddle every run, and never the same as another player's */
+  /* v2.44 the Broken Sky: a wheel turns the hour of its own shard and of the two beside it */
+  let skyTurn = null, skyHere = -1; const SKY_TURN = 1.9;
+  function skySpin(i){ if (skyTurn || !skyRun(S) || skyDone(S)) return; const h = skyRun(S).h; skyTurn = { t: 0, i, from: h, to: h ^ skyFlip(i), done: false }; synth(skyTurn.to >> i & 1 ? 'woodNight' : 'woodDay'); me.shake = Math.max(me.shake || 0, 3); }
+  /* v2.48 the lantern in the start zone: reach it and it goes out, and another burns far away. After the last one, someone stands where you first woke */
+  let pilGone = null, doorA = 1;
+  function pilTick(dt){ if (pilGone && (pilGone.t += dt) > 2.4) pilGone = null; if (!onHvn() || room || fight || !hvWoken(S, 'h_pilgrim') || hvDown(S, 'h_pilgrim')) return; const H = hvS(); if (!H.pil) { H.pil = { s: 1 + Math.floor(Math.random()*99983), n: 0 }; save(); }
+    const p = pilNow(S); if (!p || Math.hypot(me.x - p[0], me.y - p[1]) > 190) return; H.pil.n++; pilGone = { x: p[0], y: p[1], t: 0 }; save(); synth(H.pil.n < PIL_N ? 'woodNight' : 'libAppear'); flash('#ffe2a0', 0.35); if (H.pil.n < PIL_N) toast('✦ ' + T('pilOut'), 3200); else hvWhisperIn(900, 'pilLast', true); }
+  function skyTick(dt){ if (skyTurn) { const R_ = skyRun(S), G_ = skyTurn; if (!R_) { skyTurn = null; return; } G_.t += dt; if (!G_.done && (G_.t > 0.6 || fight || !onHvn())) { G_.done = true; R_.h = G_.to; save(); }
+        if (G_.t >= SKY_TURN) { skyTurn = null; if (!R_.done && R_.h === skyPuz(R_.s).want) { R_.done = 1; save(); flash('#fff0d0', 1); synth('libAppear'); me.shake = 14; hvWhisperIn(1600, 'skyMeet', true); } } }
+    if (!onHvn() || room || !skyOnIsle(me.x, me.y)) { skyHere = -1; return; }
+    const c = skyLandAt(...woodXY(me.x, me.y)); if (c && c.i !== skyHere && !fly && !skyTurn) { skyHere = c.i; zoneTitle(c[S.lang], T('skyName')); } }
+  function woodTick(dt){ skyTick(dt); pilTick(dt); if (woodTurn && woodTurn.hold) { woodTurn.t += dt; if (woodTurn.t > 1.1 || !onHvn() || fight) { const i = woodTurn.i; woodTurn = null; woodStill(i); } } else if (woodTurn) { if (!onHvn() || fight) { if (!woodTurn.done) { hvS().night = woodTurn.to; save(); } woodTurn = null; } else { woodTurn.t += dt; if (!woodTurn.done && woodFlipAt() >= 0.5) { woodTurn.done = true; hvS().night = woodTurn.to; save(); } if (woodTurn.t >= woodT0() + 2) woodTurn = null; } }
+    if (onHvn() && !room && !fly) { const w = hvnWhere(me.x, me.y, S), a = w === 6 ? gateArea(me.x, me.y) : w === 7 ? dayAt(me.x, me.y) : null, k = a && a !== 'pier' ? a.k || a : ''; if (k && k !== landHere) { landHere = k; zoneTitle(k === 'court' ? T('gCourt') : a[S.lang], T('hz' + w)); } else if (!w || (w !== 6 && w !== 7)) landHere = ''; }   /* v2.47 the wings and the days have names */
+    if (!onHvn() || room || !woodNear(me.x, me.y)) { woodHere = -1; return; }
+    const c = woodClearingAt(...woodXY(me.x, me.y)); if (c && c.i !== woodHere && !fly && !woodTurn) { woodHere = c.i; zoneTitle(c[S.lang], T('hz2')); } }
+
   // ---------------- Draw world ----------------
-  function drawWorld(dt){
-    const tz = Math.max(0.62, 1 - tierOf(S.t)*0.035) * (W < 700 ? 0.8 : 1);
-    cam.z += (tz - cam.z)*Math.min(1, dt*2);
-    cam.x += (me.x - cam.x)*Math.min(1, dt*6); cam.y += (me.y - cam.y)*Math.min(1, dt*6);
+  const mazeHides = w => me.x > w.x0 - 70 && me.x < w.x1 + 70 && me.y < w.y0 + 20 && (w.y0 - me.y)*R.SQ < w.h + 70;
+  function drawWorld(dt){ dtR = Math.min(0.1, dt || 0.016);
+    if (reveal && ((reveal.t += dt) > 3.6 || (reveal.t > 0.4 && me.moving) || room || fight || !onHvn())) reveal = null; const rk = reveal ? Math.sin(Math.min(1, reveal.t/3.6)*Math.PI) : 0, rv = Math.min(1, rk*1.7); /* v2.20 pull back and look up at the Halo Gate */
+    const G_ = giantPeek(dtR), RM = room && !inMaze() && HVN.rooms[room.kind], U = userZ(); const tz = (inMaze() ? (G_ ? G_.z*0.8 : 0.5*U) : RM ? U*Math.min(0.9, Math.max(0.5, 1250/RM.w), Math.max(0.62, H/((RM.h + 150)*R.SQ + (RM.back || 520)))) /* v2.18 small rooms: zoom out until floor and back wall both fit */ : onHvn() ? (G_ ? G_.z*0.8 : 0.42*U) - ((G_ ? G_.z*0.8 : 0.42*U) - 0.19)*rv : U*Math.max(0.62, 1 - tierOf(S.t)*0.035)) * (W < 700 ? 0.8 : 1); /* v2.13.2: Heaven is seen from far away — the world is vast, you are small */
+    /* v2.37 before the Library the view steps back so the building fits, and keeps its door on screen */
+    let LF = 0; const [lox, loy] = hvnPt(hvnZone(5), 0, 0); if (onHvn() && !room && !fight) LF = R.libScene.frame(me.x - lox, me.y - loy);
+    let tz2 = tz; if (LF > 0) { const far = R.libScene.zoom(me.y - loy, H)*U*(W < 700 ? 0.8 : 1); tz2 = tz + (far - tz)*LF; }
+    if (onHvn() && !room && inYard()) tz2 = 0.34*U*(W < 700 ? 0.8 : 1);
+    zQuick = Math.max(0, zQuick - dtR); cam.z += (tz2 - cam.z)*Math.min(1, dt*(zQuick ? 10 : 2));
+    R.tz = tz2; R.art.newFrame();   /* v2.22 ground tiles are painted for the zoom we are heading to */
+    R.libScene.trim(time);   /* v2.37 the big library pictures are dropped after a while away */
+    libDoorTick(dtR);
+    R.zoomFix = Math.abs(tz2 - cam.z) < 0.004 ? 1 : tz2/cam.z;   /* v2.15.0 while the zoom is easing, building art is cached for the zoom it is heading to */
+    panK += ((G_ && G_.y < me.y + 200 ? G_.pan*1.55 : 0) - panK)*Math.min(1, dt*1.6);
+    { let tx = me.x, ty = me.y - 2300*rv - panK; if (RM) { const R0 = HVN.rooms[room.kind], hw = W/2/cam.z, hh = H/2/(cam.z*R.SQ); /* v2.13.5 rooms: keep the camera inside the room, centre it when the room fits on screen */
+        tx = R0.w/2 <= hw ? R0.x : Math.max(R0.x - R0.w/2 + hw, Math.min(R0.x + R0.w/2 - hw, tx)); const top = R0.y - R0.h - (R0.back || 520)/R.SQ, bot = R0.y + 120;
+        ty = (bot - top)/2 <= hh ? (top + bot)/2 : Math.max(top + hh, Math.min(bot - hh, ty)); }
+      else if (inMaze()) [tx, ty] = mazeCam(tx, ty, cam.z);
+      else if (onHvn() && inYard()) ty -= Math.max(0, Math.min(1, (loy + LIB_YARD.y0 + 1100 - me.y)/900))*0.24*H/(cam.z*R.SQ);   /* look up at the back door */
+      else if (LF > 0) { const k = cam.z*R.SQ, want = Math.max(me.y - 0.32*H/k, loy - 0.26*H/k); ty += (Math.min(ty, want) - ty)*LF; tx += (lox + (me.x - lox)*0.5 - tx)*LF; }
+      cam.x += (tx - cam.x)*Math.min(1, dt*6); cam.y += (ty - cam.y)*Math.min(1, dt*6); }
     let shx = 0, shy = 0; if (me.shake) { shx = (Math.random() - 0.5)*me.shake*2; shy = (Math.random() - 0.5)*me.shake*2; }
     ctx.save(); ctx.translate(shx, shy);
-    R.drawGround(ctx, cam, W, H);
+    const hv = onHvn() || (!!S.wing && hvnOn(cam.x, cam.y)); /* v2.13: in Heaven nothing of Maps 1–3 is drawn */
+    /* v2.39 the zone drawn is the one you stand in: a camera that looks far off (up at the Library's back door) must not swap the map for a neighbour. Off the ground, go by the camera, then the last zone */
+    let hw = hv ? hvnWhere(me.x, me.y, null) : 0; if (hv && !room) { if (!hw || hw === 8) { const cw = hvnWhere(cam.x, cam.y, null); hw = cw && cw !== 8 ? cw : lastHw; } else lastHw = hw; }
+    const inRoom = hv && !!room, hzs = !hv || inRoom ? [] : typeof hw === 'object' ? hw.link : hw === 7 ? [6, 7] : hw ? [hw] : [1]; /* v2.13.1 which zones to draw: yours, both ends on a bridge */
+    if (inRoom && inMaze()) R.libScene.roomSky(ctx, cam, W, H, time); else if (inRoom) { ctx.fillStyle = '#0c0a10'; ctx.fillRect(0, 0, W, H); }
+    else if (hv && hw === 4 && olyLayerAt(me.x, me.y) && olyLayerAt(me.x, me.y).i) R.oly.sky(ctx, cam, W, H, time, olyLayerAt(me.x, me.y));
+    else if (hv && hw === 2) { const k = R.skyIsle.far(cam.x, cam.y); if (k < 1) R.wood.sky(ctx, cam, W, H, time, woodNight(S)); if (k > 0) R.skyIsle.sky(ctx, cam, W, H, time, k, S); }
+    else if (hv && hzs.some(zid => { if (zid === 7) return false; const Z = hvnZone(zid); return (Z.k === 'hub' || Z.k === 'city') && Z.isles.some(([dx, dy, r]) => { const [x, y] = hvnPt(Z, dx, dy), [sx, sy] = w2s(x, y); return R.art.covers(ctx, sx, sy, r*cam.z, r*cam.z*R.SQ); }); })) { /* v2.22 an island fills the screen: no sky to paint */ }
+    else if (hv) { const thOf = id => HVN.zones[id - 1].k, lk = typeof hw === 'object' ? hw : null, bt = lk ? lk.t*lk.t*(3 - 2*lk.t) : 0; /* v2.13.5 blend the two skies along a bridge */
+      if (hw === 7) { const [a_, b_, t_] = daySky(me.x, me.y); R.hvnSkyBlend(ctx, cam, W, H, time, a_, b_, t_, 0); }   /* v2.47 every day has its own sky */
+      else R.hvnSkyBlend(ctx, cam, W, H, time, thOf(hzs[0]), lk ? thOf(lk.link[1]) : null, bt, 0); if (hzs.includes(3)) { const ck = !lk ? 1 : lk.link[0] === 3 ? 1 - bt : bt; ctx.save(); ctx.globalAlpha = ck; /* v2.13.7 far floating cities removed */ /* v2.13.6 sky airships removed */ ctx.restore(); } /* city skyline fades in along the bridge */ } else R.drawGround(ctx, cam, W, H);
+    if (inRoom && inMaze() && maze.flipT < 0.6) { ctx.translate(0, H/2); ctx.scale(1, Math.max(0.04, Math.abs(Math.cos(maze.flipT/0.6*Math.PI)))); ctx.translate(0, -H/2); }   /* the room turns over */
     // collect drawables sorted by y
     const list = [];
     const vis = (x, y, pad=300) => Math.abs(x - cam.x) < W/2/cam.z + pad && Math.abs(y - cam.y) < H/2/cam.z/R.SQ + pad;
+    const evw = eventAt(Net.now());
+    if (inRoom && inMaze()) { const M = maze, r = M.rooms[M.cur], H_ = hvS(), z = cam.z, at = (x, y, f) => list.push({ y, f: () => { const [sx, sy] = w2s(x, y); f(sx, sy); } });   /* v2.36 one room at a time */
+      list.push({ y: -3e9, f: () => { R.hvlFloor(ctx, w2s, z, M, r, time); R.hvlChasm(ctx, w2s, z, M, r, time); for (const u of r.runes) { const [sx, sy] = w2s(u.x, u.y); R.hvlRune(ctx, sx, sy, z, time, M.flip); } } });
+      for (const w of r.flipWalls ? r.flipWalls[M.flip] : []) { w.seam = M.flip ? '255,150,200' : '150,200,255'; w.t = time; }   /* the same light as the rune that turns them */
+      if (r.type === 'path') list.push({ y: -2e9, f: () => R.hvlPathLife(ctx, w2s, z, r, time, me) });
+      for (const w of R.hvlShell(M, r)) list.push({ y: w.s, f: () => R.hvlWall(ctx, w2s, cam.x, z, w, 1) });
+      for (const d of r.doors) list.push({ y: d.side === 'n' ? r.y0 - 5e5 : d.side === 's' ? d.y + 90 : d.y, f: () => R.hvlDoor(ctx, w2s, z, M, r, d, time) });
+      for (const w of r.walls) if (vis((w.x0 + w.x1)/2, (w.y0 + w.y1)/2, 1400)) list.push({ y: w.y1, f: () => R.hvlWall(ctx, w2s, cam.x, z, w, mazeHides(w) ? 0.34 : 1) });
+      for (const w of r.flipWalls ? r.flipWalls[M.flip] : []) list.push({ y: w.y1, f: () => R.hvlWall(ctx, w2s, cam.x, z, w, mazeHides(w) ? 0.75 : 1) });   /* a barrier must never look like something you can walk through */
+      for (const w of r.shift) { w.k = w.k == null ? w.on : w.k + (w.on - w.k)*Math.min(1, dtR*5); if (w.k > 0.02 && vis((w.x0 + w.x1)/2, (w.y0 + w.y1)/2, 1400)) list.push({ y: w.y1, f: () => R.hvlWall(ctx, w2s, cam.x, z, w, mazeHides(w) ? 0.34 : 1, w.k) }); }
+      for (const c of r.crystals) at(c.x, c.y, (sx, sy) => R.hvlCrystal(ctx, sx, sy, z, time, c.r + c.x));
+      for (const b of r.floats) if (vis(b.x, b.y, 500)) list.push({ y: b.y + 40, f: () => { const [sx, sy] = w2s(b.x, b.y); R.hvlBook(ctx, sx, sy, z, time, b.c, b.h, b.p); } });
+      M.lit = HVL_KEEPERS.filter(id => H_.kills[id]).length;
+      if (maze.cur === maze.heart && libDone()) { const [px, py] = libWay(r); at(px, py, (sx, sy) => { R.libScene.way(ctx, sx, sy, z*1.3, time); }); }
+      for (const p of r.props) { const big = p.t === 'bigbook' || p.t === 'fountain'; if (vis(p.x, p.y, 700)) at(p.x, p.y, (sx, sy) => { if (big) R.hvlProp(ctx, p.t, sx, sy, z, time, M); else if (!R.hvlDecor(ctx, p.t, sx, sy, z*1.1, time, p.a) && !R.libScene.prop(ctx, p.t, sx, sy, z*1.15, time)) R.hvnHouseObj(ctx, p.t, sx, sy, z*1.15, time, p.a); }); }
+      for (const c of r.chests) if (!M.taken[c.id]) at(c.x, c.y, (sx, sy) => { R.hvlGlowSpot(ctx, sx, sy, z, time, '255,226,150'); R.hvnHouseObj(ctx, 'chest', sx, sy, z*1.3, time, 0); });
+      for (const q of r.stairs) at(q.x, q.y - 40, sx => R.hvlStair(ctx, sx, w2s(q.x, q.y)[1], z, time, r.type === 'long_v'));
+      if (r.type === 'paint') M.paint.xs.forEach((x, i) => { if (M.paint.solved && i === M.paint.odd) return; const y = r.y0 + 20; at(x, y, (sx, sy) => R.hvlPainting(ctx, sx, sy, z, time, M.paint.scenes[i], i === M.paint.odd, !M.paint.solved && Math.hypot(me.x - x, me.y - (r.y0 + 90)) < 150)); });
+      if (r.book && !M.carry && !M.bridged) at(r.book.x, r.book.y, (sx, sy) => { R.hvlGlowSpot(ctx, sx, sy, z, time, '255,170,140'); R.hvlBeam(ctx, sx, sy, z, time, '255,190,150'); R.hvlBook(ctx, sx, sy, z*1.3, time, 0, 40, 0); });
+      if (r.lectern) at(r.lectern.x, r.lectern.y, (sx, sy) => { if (M.carry) R.hvlGlowSpot(ctx, sx, sy, z, time, '255,240,180'); R.hvnHouseObj(ctx, 'lectern', sx, sy, z*1.3, time, 1); if (!M.bridged && !M.carry) R.hvlGhostBook(ctx, sx, sy, z, time); });
+      if (M.carry) at(me.x, me.y + 1, (sx, sy) => R.hvlBook(ctx, sx, sy - 1, z, time, 0, 250, 0));
+      if (M.key && M.key.room === M.cur) at(M.key.x, M.key.y, (sx, sy) => R.hvlKey(ctx, sx, sy, z, time));
+      if (r.type === 'entry') at(M.exit[0], M.exit[1] - 60, sx => R.hvlPortal(ctx, sx, w2s(...M.exit)[1], z, time, room && room.armed));
+      const R0 = HVN.rooms.maze, waking = r.type === 'path' && M.appear && !M.appear.done && !H_.kills.h_unwritten ? [mazeBoss('h_unwritten', [M.hidden.x, M.hidden.y - 180], 520)] : [];
+      for (const [id, rx, ry] of R0.boss.concat(waking)) { if (H_.kills[id]) continue; const x = R0.x + rx, y = R0.y + ry, fr = R.bossFrame && R.bossFrame[id], big = !!(fr && fr.body), B = R.HEAVEN_BOSSES.find(b => b.id === id) || {};
+        if (!vis(x, y, big ? 3600 : 900)) continue; const born = id === 'h_unwritten' && M.appear ? Math.max(0, Math.min(1, (M.appear.t - 3.2)/3.4)) : 1;
+        list.push({ y, f: () => { if (born <= 0) return; const [sx, sy] = w2s(x, y), sz = 150*z*(B.k || 1.3)*1.35*(big && fr ? fr.mk*0.8 : 1); ctx.save(); ctx.translate(sx, sy + (1 - born)*260*z); ctx.globalAlpha = born;
+          if (big) { const u = 202.5*(B.k || 1.3)*fr.mk*0.8; if (me.y < y - 40 && y - me.y < u*3.6/0.62 && Math.abs(me.x - x) < u*fr.hw*0.75) ctx.globalAlpha = 0.38*born; }
+          else { ctx.scale(-1, 1); const u = sz/z, d = (y - me.y)*R.SQ; if (d > 20 && d < u*1.5 && Math.abs(me.x - x) < u*0.65) ctx.globalAlpha = 0.45; }
+          R.boss(ctx, id, 0, 0, sz, time, { hue: 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();
+          if (!big) { ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*z)}px ${FONT}`; ctx.fillStyle = '#ffe9a0'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('✦ ' + (B[S.lang] || ''), sx, sy + 30*z); ctx.shadowBlur = 0; } } }); } }
+    else if (inRoom) { const key = room.kind, R0 = HVN.rooms[key], q = (x, y) => w2s(R0.x + x, R0.y + y), w = R0.w/2, h = R0.h; /* v2.13.6 a room: only the inside is drawn */
+      list.push({ y: -1e9, f: () => { const [x0, y0] = q(-w, -h), [x1, y1] = q(w, 0);
+        if (R0.floor === 'palace') R.hvnPalaceFloor(ctx, w2s, cam.z, R0.x, R0.y, { x0: -w, x1: w, y0: -h, y1: 0 }, time); else R.hvnRoomFloor(ctx, x0, y0, x1, y1, cam.z, R0.floor);
+        const [bl, top, br, by, back] = R.hvnRoomShell(ctx, q, cam.z, R0, key, time); R.hvnRoomWindows(ctx, bl, top, br, by, back, R0.win || 3, cam.z, time, !!R0.glass);
+        if (R0.rose) R.hvnRose(ctx, (bl + br)/2, by - back*0.72, back*0.2, time); } });
+      for (const [t, x, y, a] of R0.obj) { const flat = t === 'rug';
+        list.push({ y: flat ? -1e9 + 1 : R0.y + y, f: () => { const [sx, sy] = q(x, y); if (t.startsWith('p:')) R.hvnPalaceObj(ctx, t.slice(2), sx, sy, cam.z, time, a || 0); else R.hvnHouseObj(ctx, t, sx, sy, cam.z, time, a); } }); }
+      for (const [id, x, y] of R0.boss || []) if (!gone(id)) list.push({ y: R0.y + y, f: () => { const [sx, sy] = q(x, y), B = R.HEAVEN_BOSSES.find(b => b.id === id) || {}, sz = 150*cam.z*(B.k || 1.3)*1.15; ctx.save(); ctx.translate(sx, sy); ctx.globalAlpha = Math.min(1, byeK(id)); R.boss(ctx, id, 0, 0, sz, time, { hue: 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();   /* v2.13.8 a boss inside a room */
+        ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.fillStyle = '#ffe9a0'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('✦ ' + (B[S.lang] || ''), sx, sy + 30*cam.z); ctx.shadowBlur = 0; } });
+      if (R0.stairs) { const [x, y, to] = R0.stairs, up = !HVN.rooms[to].door; list.push({ y: R0.y + y - 200, f: () => { const [sx, sy] = q(x, y); R.hvnHouseObj(ctx, 'stairs', sx, sy, cam.z, time, up ? 1 : -1); } }); }
+      { const h = hvHouse(); if (h && h.aller && aller) { list.push({ y: -1e9 + 2, f: () => { const [sx, sy] = w2s(h.x, h.y); R.allerRug(ctx, sx, sy, cam.z); } });
+          for (const [f, dx, dy] of [['allerSeat', 118, 34], ['allerSign', -124, -26]]) list.push({ y: h.y + dy, f: () => { const [sx, sy] = w2s(h.x + dx, h.y + dy); R[f](ctx, sx, sy, cam.z); } });
+          const front = me.y > h.y && me.y - h.y < 150 && Math.abs(me.x - h.x) < 120;   /* your aura must not hide her: she is drawn after you, unless you stand right in front of her */
+          list.push({ y: front ? h.y : Math.max(h.y, me.y + 1), f: () => { const [sx, sy] = w2s(h.x, h.y); R.allerias(ctx, sx, sy, cam.z, time, ALLER.name, aller); } });
+          list.push({ y: 1e9, f: () => { const [sx, sy] = w2s(h.x, h.y); R.allerSay(ctx, sx, sy, cam.z, aller); } }); }
+        if (h && !h.done && !h.aller) { list.push({ y: h.y + 6, f: () => { const [sx, sy] = w2s(h.x, h.y); R.hvEvMark(ctx, sx, sy, cam.z, time, h.lift); } });
+          const R1 = HVN.rooms[room.kind]; if (R1.door) list.push({ y: R1.y + 30, f: () => { const [sx, sy] = w2s(R1.x, R1.y); R.hvLock(ctx, sx, sy - 62*cam.z, cam.z, time); } }); } } }
+    if (hv && !inRoom) { const done = (S.hv && S.hv.evd) || {}; for (const d of hvnDoors()) if (HV_HOUSE.includes(d.room) && !done[d.x + ',' + d.y] && vis(d.x, d.y, 500)) list.push({ y: d.y + 2, f: () => { const [sx, sy] = w2s(d.x, d.y); R.hvEvDoor(ctx, sx, sy - 190*cam.z, cam.z, time); } }); }
+    if (hv && !inRoom) { const BS = R.HEAVEN_BOSSES, bossK = id => (BS.find(b => b.id === id) || {}).k || 1.3;
+      const bossAt = (id, x, y, face) => { const fr = R.bossFrame && R.bossFrame[id], huge = !!(fr && fr.body); if (gone(id) || !vis(x, y, huge ? 4200 : 1600)) return; list.push({ y, f: () => { const [sx, sy] = w2s(x, y), sz = 150*cam.z*bossK(id)*1.35*((BS.find(b => b.id === id) || {}).mk || 1), bk = Math.min(1, byeK(id)); ctx.save(); ctx.translate(sx, sy); if (face < 0) ctx.scale(-1, 1);
+        if (huge && fr.hw) { const u = 202.5*bossK(id)*fr.mk; if (me.y < y - 40 && y - me.y < u*3.6/0.62 && Math.abs(me.x - x) < u*fr.hw*0.75) ctx.globalAlpha = 0.38; }   /* v2.31 you are behind it: see through */
+        else if (!huge) { const u = sz/cam.z, d = (y - me.y)*R.SQ; if (d > 20 && d < u*1.5 && Math.abs(me.x - x) < u*0.65) ctx.globalAlpha = 0.45; }   /* v2.32 the same for the others */
+        ctx.globalAlpha *= bk; R.boss(ctx, id, 0, 0, sz, time, { hue: 0, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();
+        ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.fillStyle = '#ffe9a0'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; if (!huge && bk === 1) ctx.fillText('✦ ' + ((BS.find(b => b.id === id) || {})[S.lang] || ''), sx, sy + 30*cam.z); ctx.shadowBlur = 0; } }); };
+      const fadeStep = Math.min(1, Math.max(0, time - fadeAt)*4); fadeAt = time; const shy = [];
+      for (const zid of hzs) { if (zid === 7) continue; const z = hvnZone(zid); z.boss.forEach(([id, dx, dy]) => { const fr = R.bossFrame && R.bossFrame[id]; if (gone(id) || !hvBossShown(id, S) || (fr && fr.body)) return; const [x, y] = hvnPt(z, dx, dy); if (Math.hypot(me.x - x, me.y - y) < 1100) shy.push([x, y, 150*bossK(id)*1.35*((BS.find(b => b.id === id) || {}).mk || 1)]); }); }
+      for (const sg of hvnSegs()) { const on = sg.link ? hzs.includes(sg.link[0]) || hzs.includes(sg.link[1]) : hzs.includes(sg.z); if (!on) continue;
+        let [ca, cb, ta, tb] = hvnClip(sg); /* v2.17.0 structure under the islands, walkway on top of them from rim to rim */
+        if (hvnCut(sg, S)) cb = [ca[0] + (cb[0] - ca[0])*0.22, ca[1] + (cb[1] - ca[1])*0.22];   /* only a broken end until the boss has fallen once */
+        if (sg.arch) { const fx = hvnBridgeFixed(S); for (const [ly, k] of [['under', 2.5], ['deck', 0.95]]) list.push({ y: -1e9 - k, f: () => R.hvnArch(ctx, w2s, cam.z, sg.a, sg.b, sg.w, time, sg.gap, fx, vis, ta, tb, ly) });
+          const L0 = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]); for (const p of [ca, cb]) for (const sd of [-1, 1]) { const px = p[0] - (sg.b[1] - sg.a[1])/L0*sd*(sg.w/2 + 60), py = p[1] + (sg.b[0] - sg.a[0])/L0*sd*(sg.w/2 + 60);
+            if (vis(px, py, 500)) list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.hvnObelisk(ctx, sx, sy, cam.z, time, sd); } }); } continue; }
+        if (ta >= tb) continue; /* the islands already touch */
+        if (sg.link) { list.push({ y: -1e9 - 0.95, f: () => R.hvnRope(ctx, w2s, cam.z, ca, cb, sg.w, time, vis, sg.link) }); if (sg.link[0] === 1 && sg.link[1] === 2) R.wood.creep(list, ctx, w2s, cam.z, time, vis, sg, !woodOpenAll(S)); }
+        else { const th = HVN.zones[sg.z - 1].k; for (const [ly, k] of [['under', 2.4], ['deck', sg.wide ? 1.5 : 0.95]]) list.push({ y: -1e9 - k, f: () => R.hvnStone(ctx, w2s, cam.z, ca, cb, sg.w, th, time, ly) }); } }
+      /* v2.38 the back yard is its own rock: drawn whenever it is in sight, from the yard, the bridge or the Ruins */
+      if (hzs.includes(5) || hzs.includes(4)) { const yx = lox + LIB_YARD.x, yy = loy + (LIB_YARD.y0 + LIB_YARD.y1)/2; if (Math.abs(cam.x - yx) < W/2/cam.z + 1900 && Math.abs(cam.y - yy) < H/2/(cam.z*R.SQ) + 3200) {
+          const L = R.libScene; list.push({ y: -1e9 - 3, f: () => L.yardBack(ctx, w2s, cam.z, time, yardGate) }); L.yardItems(ctx, list, w2s, cam.z, me, time, vis); } }
+      for (const zid of hzs) { if (zid === 7) continue; const z = hvnZone(zid);
+        const oL = z.polys ? olyLayerAt(me.x, me.y) || OLY[0] : null; if (oL) { list.push({ y: -1e9 - 1, f: () => R.oly.ground(ctx, w2s, cam.z, time, oL, vis) }); R.oly.items(list, ctx, w2s, cam, time, me, oL, vis, olyDown(S, oL.boss), { held: Object.keys(hvS().oSeed || {}).length, got: hvS().oSeed || {} }); }   /* v2.40 only the layer you are on */
+        if (oL && oL.i === OLY_UNDER - 1 && olyDown(S, oL.boss)) { const hx = oL.cx + OLY_HOME[0], hy = oL.cy + OLY_HOME[1]; if (vis(hx, hy - 300, 900)) list.push({ y: hy - 90, f: () => { const [sx, sy] = w2s(hx, hy); R.wood.portal(ctx, sx, sy, cam.z, time);
+          ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.fillStyle = '#ffe9a0'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('✦ ' + T('olyHome'), sx, sy + 110*cam.z); ctx.shadowBlur = 0; } }); }
+        if (zid === 2) { const night = woodNight(S);   /* v2.42 the Wood of Sun and Moon */
+          list.push({ y: -1e9 - 5, f: () => R.wood.ground(ctx, w2s, cam.z, night, woodOpenAll(S)) }); list.push({ y: -1e9 - 4.9, f: () => R.wood.falls(ctx, w2s, cam.z, time, vis) });
+          R.wood.items(list, ctx, w2s, cam, time, me, vis, { night, S, turn: woodAt(), turnI: woodTurn && woodTurn.slow ? woodTurn.i : null, still: hvS().still || {} });
+          R.skyIsle.draw(list, ctx, w2s, cam, time, me, vis, S, skyTurn); }
+        if (zid === 5 && hvnGuardUp(S)) { const B = hvnBarLine(1); if (vis(B.x, B.y, 700)) list.push({ y: B.y, f: () => R.hvnWard(ctx, w2s, cam.z, time, 1) }); } /* v2.20 the back way into the City */
+        if (zid === 5 && cam.x > HVN.x + z.x - 4800) { const L = R.libScene;   /* v2.37 one picture for the whole isle */
+          list.push({ y: -1e9 - 3, f: () => L.back(ctx, w2s, cam.z, cam, time, libGate) }); L.items(ctx, list, w2s, cam.z, me, time, vis); }
+        (z.port ? [] : z.isles).forEach(([dx, dy, r], i) => { const [x, y] = hvnPt(z, dx, dy); if (!vis(x, y, r + 400)) return; list.push({ y: -1e9 - 1 + (y - HVN.y)*1e-7, f: () => { const [sx, sy] = w2s(x, y); R.hvnEnt = hvnEntrances(zid, i); R.hvnTag = (z.tag || {})[i] || ''; R.hvnIsle2(ctx, sx, sy, r, cam.z, time, i + zid*7, z.k); R.hvnEnt = null; R.hvnTag = ''; } }); });
+        (z.terr || []).forEach(([dx, dy, r, h], i) => { const [x, y] = hvnPt(z, dx, dy); if (!vis(x, y, r + 800)) return; list.push({ y: -1e9 - 0.9 + i*1e-3, f: () => { const [sx, sy] = w2s(x, y), G = (z.terrGaps || [])[i] || []; R.hvnTerrace(ctx, sx, sy, r, cam.z, h, time, i, z.k, a => { const lx = dx + Math.cos(a)*r, ly = dy - h/0.62 + Math.sin(a)*r; return G.some(([x0, y0, x1, y1]) => lx >= x0 && lx <= x1 && ly >= y0 && ly <= y1); }); } }); });
+        const drawDeco = ([t, dx, dy, ...ex], i) => { const item = z.deco[i]; let [x, y] = hvnPt(z, dx, dy); /* v2.13.2–3: big city pieces + flat pieces */
+          if (t === 'avenue') { const b = hvnPt(z, ex[0], ex[1]); list.push({ y: -1e9 - 0.5 + i*1e-4, f: () => R.hvnAvenue(ctx, w2s, cam.z, [x, y], b, 300, time) }); return; }
+          if (t === 'npc') { const [bx, by] = hvnPt(z, ex[0], ex[1]), k = 0.5 - 0.5*Math.cos(time*0.08 + i), kind = ex[2]; x += (bx - x)*k; y += (by - y)*k; if (!vis(x, y, 500)) return;
+            list.push({ y, f: () => { const [sx, sy] = w2s(x, y); if (kind === 'cherub') R.hvnCity(ctx, 'cherub', sx, sy, cam.z, time, i, []); else R.hvnDeco(ctx, 'knight', sx, sy, cam.z*1.3, time, i); } }); return; }
+          const big = { halogate: 2900, firsttemple: 2500, worldsapling: 2100, silvertree: 800, arrivalring: 700, cathedral: 6500, megatower: 3600, palace: 2600, spire: 1700, gateP: 900, gateB: 1500, angel: 800, airship: 800, colonnade: 700, dome: 900, hall: 900, windmill: 1600, belltower: 2200, treehouse: 1700, scales: 1300 }[t] || 700; if (!vis(x, y, big)) return;
+          const flat = ['lake', 'fall', 'plaza', 'gstair', 'garden', 'bigfountain', 'ring', 'yard', 'arrivalring', 'gatering'].includes(t);
+          const city = ['spire', 'cathedral', 'angel', 'colonnade', 'dome', 'cypress', 'oak', 'gateP', 'gateB', 'gatestone', 'airship', 'shrine', 'megatower', 'house', 'stall', 'hall', 'palace', 'lamp', 'halogate', 'firsttemple', 'silvertree', 'worldsapling', 'windmill', 'belltower', 'treehouse', 'scales'].includes(t);
+          const box = !flat && decoBox(t, ex); let see = 1;   /* v2.32 see-through: whatever stands in front of you, or of a boss you are near, turns faint */
+          if (box) { const [bw, up, low = 0] = box, hides = (tx, ty, tw, th, need) => { const d = (y - ty)*R.SQ; return d > 0 && Math.min(up, d + th) - Math.max(low, d) > need && Math.abs(tx - x) < bw*0.85 + tw; };
+            let want = 1; if (hides(me.x, me.y, 40, 150, 40)) want = t === 'cathedral' ? (me.y < y - 1400 ? 0.07 : 0.24) : t === 'gateP' || t === 'gateB' ? 0.42 : DECO_TREE[t] ? 0.28 : 0.35;
+            else if (shy.some(([bx, by, bz]) => hides(bx, by, bz*0.5, bz*1.7, bz*0.5))) want = 0.3;
+            const cur = item.fa === undefined ? want : item.fa; see = item.fa = cur + Math.max(-fadeStep, Math.min(fadeStep, want - cur)); }
+          list.push({ y: flat ? -1e9 + i*1e-3 + (t === 'bigfountain' ? 0.5 : 0) : y, f: () => { const [sx, sy] = w2s(x, y), faint = see < 0.995; if (faint) { ctx.save(); ctx.globalAlpha = see; } if (city) R.hvnCity(ctx, t, sx, sy, cam.z, time, i, ex); else if (['plaza', 'gstair', 'garden', 'bigfountain', 'ring', 'yard', 'arrivalring', 'gatering'].includes(t)) R.hvnFlat(ctx, t, sx, sy, cam.z, time, ex); else R.hvnDeco(ctx, t, sx, sy, cam.z, time, i); if (faint) ctx.restore(); } }); };
+        if (!z._grid) { const G = z._grid = { cell: 1200, m: new Map(), always: [] }; z.deco.forEach((d, i) => { if (d[0] === 'avenue' || d[0] === 'npc') { G.always.push(i); return; } const key = Math.floor(d[1]/G.cell) + ',' + Math.floor(d[2]/G.cell); if (!G.m.has(key)) G.m.set(key, []); G.m.get(key).push(i); }); } /* v2.13.3 spatial index: only look at decor near the screen */
+        { const G = z._grid, ox = cam.x - HVN.x - z.x, oy = cam.y - HVN.y - z.y, hw = W/2/cam.z + 1200, hh = H/2/cam.z/R.SQ, c0 = Math.floor((ox - hw)/G.cell), c1 = Math.floor((ox + hw)/G.cell), r0 = Math.floor((oy - hh - 1500)/G.cell), r1 = Math.floor((oy + hh + 6800)/G.cell);
+          G.always.forEach(i => drawDeco(z.deco[i], i)); for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) { const L = G.m.get(c + ',' + r); if (L) for (const i of L) drawDeco(z.deco[i], i); } }
+        z.boss.forEach(([id, dx, dy, face]) => { if (!hvBossShown(id, S)) return; const [x, y] = hvnPt(z, dx, dy); if (oL && olyLayerAt(x, y) !== oL) return; if (id === 'h_cherub') { if (gone(id)) return; if (hvnGuardUp(S) && vis(x, y, 900)) list.push({ y: y - 1, f: () => R.hvnWard(ctx, w2s, cam.z, time) }); } bossAt(id, x, y, face || -1); }); }
+      HVN_BARS.forEach((b, i) => { if (!b.key || !(hzs.includes(b.from[0]) || hzs.includes(b.to[0]))) return; const B = hvnBarLine(i), up = hvnBarUp(b, S); if (!vis(B.x, B.y - 450, 1500)) return;
+        list.push({ y: up ? B.y : B.y - 260, f: () => { const [sx, sy] = w2s(B.x, B.y); R.wood[b.art](ctx, sx, sy, cam.z, time, up, B.ux, B.uy); } }); });
+      if (hzs.includes(1)) R.hid.trail(list, ctx, w2s, cam.z, time, me, vis, S, pilGone);   /* v2.48 the lantern */
+      if (hzs.includes(6)) { R.sgate.draw(list, ctx, w2s, cam, time, me, vis);   /* v2.47 the six wings */
+        const [dx, dy] = gateWorld(...GATE_DOOR); if (vis(dx, dy - 900, 1800)) { const op = hvnStairOpen(S), up = me.y < dy && me.y > dy - 1500 && Math.abs(me.x - dx) < 520; doorA += ((up ? 0.3 : 1) - doorA)*0.12; list.push({ y: dy, f: () => { const [sx, sy] = w2s(dx, dy); ctx.save(); ctx.globalAlpha = doorA; R.hid.door(ctx, sx, sy, cam.z, time, op); ctx.restore(); } }); } }   /* v2.48 */
+      if (hzs.includes(6) || hzs.includes(7)) { const open = hvnStairOpen(S); if (open) R.days.draw(list, ctx, w2s, cam, time, me, vis);   /* v2.47 the seven days */
+        const [tx, ty] = [HVN.x + HVN.top.dx, HVN.y + HVN.top.dy]; if (open && vis(tx, ty, HVN.top.r + 600)) bossAt(HVN.top.boss, tx, ty - 300, -1); }
+      HVN.feathers.forEach(([zf, fx, fy], i) => { if (!hzs.includes(zf)) return; const [x, y] = hvnPt(hvnZone(zf), fx, fy); if ((S.hvnF || []).includes(i) || !vis(x, y) || (zf === 4 && olyLayerAt(x, y) !== (olyLayerAt(me.x, me.y) || OLY[0]))) return; list.push({ y, f: () => { const [sx, sy] = w2s(x, y); R.hvnFeather(ctx, sx, sy, cam.z, time, i); } }); }); }
+    else {
+    if (S.best >= HVN.need && vis(EXILE.x, EXILE.y, 600)) list.push({ y: EXILE.y, f: () => { const [sx, sy] = w2s(EXILE.x, EXILE.y); R.lightPillar(ctx, sx, sy, cam.z, time, !S.wing); if (S.wing) return; const sz = 130*cam.z; /* v2.13 the Exiled Archangel */
+      ctx.save(); ctx.translate(sx, sy - Math.sin(time*1.2)*5*cam.z); ctx.scale(-1, 1); R.boss(ctx, EXILE.id, 0, 0, sz, time, { hue: EXILE.hue, hurt: 0, atk: 0, g: S.t, target: [-300, -50], fx: {} }); ctx.restore();
+      ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(11, 13*cam.z)}px ${FONT}`; ctx.fillStyle = '#ffe9a0'; ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('✦ ' + T('exileLbl'), sx, sy - sz*1.35 - 8); ctx.shadowBlur = 0; } });
     WELLS.forEach(([x, y], i) => { if (vis(x, y)) list.push({ y: y - 60, f: () => { const [sx, sy] = w2s(x, y); R.well(ctx, sx, sy, cam.z, time, S.wells.includes(i)); } }); });
     for (const d of DECOR) if (vis(d.x, d.y)) list.push({ y: d.y, f: () => { const [sx, sy] = w2s(d.x, d.y); R.decor(ctx, d, sx, sy, cam.z, time); } });
     STELAE.forEach(([x, y], i) => { if (vis(x, y)) list.push({ y, f: () => { const [sx, sy] = w2s(x, y); R.stele(ctx, sx, sy, cam.z, time, S.stelae.includes(i), Math.hypot(me.x - x, me.y - y) < 200); } }); });
@@ -1144,8 +1888,9 @@
         ctx.fillText(`☠ ${B[S.lang]}${cd > 0 ? ' · ' + mmss(cd) : ''}`, sx, sy + 26*cam.z); ctx.shadowBlur = 0; } }); }); }
     if (vis(MIRROR_GATE.x, MIRROR_GATE.y, 300)) list.push({ y: MIRROR_GATE.y, f: () => { const [sx, sy] = w2s(MIRROR_GATE.x, MIRROR_GATE.y); const rd = Net.now() >= (S.mirrorCD || 0);
       R.mirrorGate(ctx, sx, sy, cam.z, time, rd, `🪞 ${T('mirrorGate')}`, rd ? T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : T('mirrorCD').replace('{t}', mmss(S.mirrorCD - Net.now())), mirrorCh); } });
-    const evw = eventAt(Net.now()); if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
+    if (evw.active && vis(evw.x, evw.y, 500)) list.push({ y: evw.y, f: () => { const [sx, sy] = w2s(evw.x, evw.y); R.eventGate(ctx, sx, sy, cam.z, time, evw, evw.type[S.lang], S.buffEv === evw.idx); } });
     if (vis(GATE.x, GATE.y, 500)) list.push({ y: GATE.y, f: () => { const [sx, sy] = w2s(GATE.x, GATE.y); R.gate(ctx, sx, sy, cam.z, time, capped()); } });
+    } /* end of Maps 1–3 */
     for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || !o.pt || !petsUnlocked()) continue; /* no pet spoilers before you own one */ const px = o.x - (o.f || 1)*70, py = o.y + 6; list.push({ y: py, f: () => { const [sx, sy] = w2s(px, py); R.petDup(ctx, o.pt, sx, sy, 58*cam.z, time + 2, o.pd, s_ => R.petField(ctx, o.pt, sx, sy, s_, time + 2, o.pl)); } }); } // v2.7 pets
     { const pid = (S.hell || {}).pet; if (pid) { /* v2.11.15 pet follows: keeps a little distance, walks/hops when moving, breathes when idle, faces where it goes (faces you when idle) */
       const tx = me.x - me.face*70, ty = me.y + 6, dx = tx - petPos.x, dy = ty - petPos.y, dist = Math.hypot(dx, dy), P = petSt;
@@ -1160,49 +1905,178 @@
         ctx.translate(0, -hop); ctx.rotate(fly ? P.face*0.12*mv : P.face*0.05*mv*Math.sin(P.ph*2)); ctx.scale(P.face/Math.sqrt(sq), sq);
         const po = (S.hell.pets || {})[pid] || {}; R.petDup(ctx, pid, 0, 0, 58*z, time, po.dup, s_ => R.petField(ctx, pid, 0, 0, s_, time, po.lv || 1)); ctx.restore();
         if (R.petTier(po.dup || 0) === 4 && P.trail) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; P.trail.forEach((q, i) => { const [tx2, ty2] = w2s(q.x, q.y); ctx.fillStyle = `hsla(${(time*90 + i*25) % 360},100%,70%,${(i + 1)/P.trail.length*0.6})`; ctx.beginPath(); ctx.arc(tx2, ty2 - 18*z, (1 + i/4)*z, 0, Math.PI*2); ctx.fill(); }); ctx.restore(); } } }); } }
-    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y)) continue; list.push({ y: o.y, f: () => { const [sx, sy] = w2s(o.x, o.y); if (o.xl) R.xenoAura(ctx, sx, sy, cam.z*1.25, o.xl, time); o.horn = o.hn || 0; o.tail = !!o.tl; R.character(ctx, sx, sy, cam.z*1.25, o, time); nameTag(sx, sy, o.n, o.t, false, o.nk); } }); }
-    list.push({ y: me.y, f: () => { const [sx, sy] = w2s(me.x, me.y); if ((S.xeno || {}).lv) R.xenoAura(ctx, sx, sy, cam.z*1.25, S.xeno.lv, time); R.character(ctx, sx, sy, cam.z*1.25, Object.assign(me, { t: S.t, sk: S.sk, as: S.as, horn: hornLv(), tail: tailOn() }), time); nameTag(sx, sy, S.name, S.t, true, S.nk); } });
-    list.sort((a, b) => a.y - b.y); list.forEach(o => o.f());
+    for (const id in others) { const o = others[id]; if (!vis(o.x, o.y) || (!!o.wg && hvnOn(o.x, o.y)) !== hv || (inRoom && (inMaze() || hvnRoomAt(o.x, o.y) !== hvnRoomAt(me.x, me.y)))) continue; list.push({ y: o.y, f: () => { const [sx, sy] = w2s(o.x, o.y); if (o.xl) R.xenoAura(ctx, sx, sy, cam.z*1.25, o.xl, time); o.horn = o.hn || 0; o.tail = !!o.tl; o.wing = o.wg || null; o.wingLv = o.wl | 0; const ly = (o.lf || 0)*cam.z; o.auraDim = inRoom ? 0.75 : hv && hvnWhere(o.x, o.y, S) === 3 ? 0.55 : 0; const sc = cam.z*1.25*(hv ? 1.4 : 1); R.character(ctx, sx, sy - ly, sc, o, time); nameTag(sx, sy - ly, o, sc, o.n, o.t, false, o.nk, htOf(o), hv ? o.hl : 0); } }); }
+    list.push({ y: me.y, f: () => { const [sx, sy] = w2s(me.x, me.y); if ((S.xeno || {}).lv) R.xenoAura(ctx, sx, sy, cam.z*1.25, S.xeno.lv, time); const ly = (me.lift || 0)*cam.z; if (ly > 2) { ctx.fillStyle = `rgba(0,0,0,${0.25*Math.max(0, 1 - ly/300)})`; ctx.beginPath(); ctx.ellipse(sx, sy, 22*cam.z, 6*cam.z, 0, 0, Math.PI*2); ctx.fill(); }
+      const sc = cam.z*1.25*(hv ? 1.4 : 1); R.character(ctx, sx, sy - ly, sc, Object.assign(me, { t: S.t, sk: S.sk, as: S.as, horn: hornLv(), tail: tailOn(), wing: wingK(), wingLv: wingLevel(), wpn: wpnOf(S), auraDim: inRoom ? 0.75 : hv && hvnWhere(me.x, me.y, S) === 3 ? 0.55 : 0 }), time); const M = myHv(); nameTag(sx, sy - ly, me, sc, S.name, S.t, true, S.nk, M.ht, hv ? M.hl : 0); } });
+    list.sort((a, b) => a.y - b.y); tags = []; list.forEach(o => o.f()); if (inRoom && inMaze()) mazeVeil(); if (hv && !inRoom && hzs.includes(2) && woodNear(cam.x, cam.y)) { R.wood.ambient(ctx, w2s, cam, time, woodNight(S), W, H); R.wood.air(ctx, W, H, time, woodNight(S)); } if (hv && !inRoom && hzs.includes(2)) R.skyIsle.air(ctx, w2s, cam, W, H, time, S, skyTurn); drawTags(); if (inRoom && inMaze()) mazeLore();
     if (onHell()) { ctx.restore(); ctx.save(); R.hellOverlay(ctx, W, H, time, hellDepth(me.y)); } // v2.7 heat
     // floaters
     floaters = floaters.filter(f => (f.life -= dt) > 0); ctx.textAlign = 'center'; ctx.font = `bold 14px ${FONT}`;
-    for (const f of floaters) { const [sx, sy] = w2s(f.x, f.y); ctx.fillStyle = f.c; ctx.globalAlpha = Math.min(1, f.life); ctx.fillText(f.txt, sx, sy - 110*cam.z - (1.2 - f.life)*40); } ctx.globalAlpha = 1;
+    for (const f of floaters) { const [sx, sy] = w2s(f.x, f.y), over = myTagTop && Math.abs(f.x - me.x) < 60 && Math.abs(f.y - me.y) < 160; ctx.fillStyle = f.c; ctx.globalAlpha = Math.min(1, f.life); /* yours start above your name */
+      ctx.fillText(f.txt, sx, over ? myTagTop - 6 - Math.max(0, 2.2 - f.life)*24 : sy - 110*cam.z - (1.2 - f.life)*40); } ctx.globalAlpha = 1;
     ctx.restore();
+    if (lvFx) { lvFx.t += dtR; if (lvFx.t > 1.7 || fight) lvFx = null; else { const [sx, sy] = w2s(me.x, me.y); R.levelLight(ctx, sx, sy, cam.z*1.25*(hv ? 1.4 : 1), lvFx.t/1.7, lvFx.big, H, time); } }
     // vignette
-    const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W, H)*0.35, W/2, H/2, Math.max(W, H)*0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    R.art.vignette(ctx, W, H, '0,0,0', 0.6, 0.35);
     // gate arrow when capped
     const arrow = (wx, wy, col) => { const [gx, gy] = w2s(wx, wy); if (gx >= 0 && gx <= W && gy >= 0 && gy <= H) return; const a = Math.atan2(gy - H/2, gx - W/2); const r = Math.min(W, H)*0.38;
       ctx.save(); ctx.translate(W/2 + Math.cos(a)*r, H/2 + Math.sin(a)*r); ctx.rotate(a); ctx.globalAlpha = 0.6 + Math.sin(time*5)*0.3; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-10, -13); ctx.lineTo(-4, 0); ctx.lineTo(-10, 13); ctx.fill(); ctx.restore(); };
-    if (capped()) arrow(GATE.x, GATE.y, '#ff3232');
-    if (evw.active && S.buffEv !== evw.idx) arrow(evw.x, evw.y, `hsl(${evw.type.h},100%,65%)`);
+    if (!hv && capped() && !(S.best >= SPACE_CRACK.need)) arrow(GATE.x, GATE.y, '#ff3232');   /* v2.45 Heaven opens at floor 140, the Tower still goes on to 150 */
+    if (!hv && S.best >= HVN.need && !S.wing) arrow(EXILE.x, EXILE.y, '#ffe08a'); /* v2.13 points to the pillar of light */
+    if (!hv && evw.active && S.buffEv !== evw.idx) arrow(evw.x, evw.y, `hsl(${evw.type.h},100%,65%)`);
+    if (hv && onHvn() && !fly) { const w = hvnWhere(me.x, me.y, S), pw = room && !inMaze() && room.back && Math.abs(room.back[0] - HVN.x) < 9000 ? hvnPower(room.back[0], room.back[1] + 90, 1) : hvnPower(me.x, me.y, w), lv = Math.floor(hvS().lv), danger = pw > lv, sev = danger ? Math.min(1, Math.log2(pw/Math.max(1, lv))/1.5) : 0; /* v2.13.2 Thần Lực · v2.46 the further above you, the redder */
+      dangerS += (sev - dangerS)*Math.min(1, dtR*3);
+      dangerK += ((danger ? 1 : 0) - dangerK)*Math.min(1, dtR*3); /* v2.13.7 the red warning eases in/out instead of popping (no blink) */
+      if (dangerK > 0.01) R.art.vignette(ctx, W, H, '215,0,12', 0.66*dangerK*(0.86 + 0.06*Math.sin(time*1.2)), 0.3); if (dangerS > 0.01) R.art.vignette(ctx, W, H, '235,0,16', 0.44*dangerS*(0.86 + 0.12*Math.sin(time*2.4)), 0.3);
+      hvPwNow = pw; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 6; const ny = document.body.classList.contains('noticeOn') ? 24 : 0;   /* stay below the news ribbon */
+      if (danger) { const f0 = W < 700 ? 14 : 20, room_ = W >= 900 ? W - 580 : W - 24, tx_ = T('hvnDanger'); ctx.font = `900 ${f0}px ${FONT}`; const wide = ctx.measureText(tx_).width + 40, fz = wide > room_ ? Math.max(10, f0*room_/wide) : f0; ctx.font = `900 ${fz}px ${FONT}`; /* v2.26 fits between the side panels */
+        const tw = ctx.measureText(tx_).width + 34, y0 = 40 + ny, hh = fz + 14, pg = ctx.createLinearGradient(W/2 - tw/2, 0, W/2 + tw/2, 0); ctx.shadowBlur = 0; pg.addColorStop(0, 'rgba(40,0,8,0)'); pg.addColorStop(0.14, 'rgba(40,0,8,0.88)'); pg.addColorStop(0.86, 'rgba(40,0,8,0.88)'); pg.addColorStop(1, 'rgba(40,0,8,0)'); ctx.fillStyle = pg; ctx.fillRect(W/2 - tw/2, y0, tw, hh);
+        ctx.fillStyle = `rgba(255,${Math.round(205 - 85*dangerS)},${Math.round(190 - 90*dangerS)},${0.88 + 0.12*Math.sin(time*4)})`; ctx.fillText(tx_, W/2, y0 + fz + 4); } ctx.shadowBlur = 0; }
+    if (strike) { const t = strike.t, a = t < 1.1 ? 1 : Math.max(0, 1 - (t - 1.1)/1.1);   /* v2.14.0 struck down */
+      if (t < 1.1) { const [px, py] = w2s(me.x, me.y); ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let k = 0; k < 3; k++) { ctx.strokeStyle = `rgba(200,230,255,${0.9 - k*0.25})`; ctx.lineWidth = 10 - k*3; ctx.beginPath(); let x = px + (Math.random() - 0.5)*60, y = 0; ctx.moveTo(x, y); while (y < py - 20) { y += 30 + Math.random()*40; x += (Math.random() - 0.5)*70; ctx.lineTo(x, Math.min(y, py - 20)); } ctx.lineTo(px, py - 40); ctx.stroke(); }
+        const g = ctx.createRadialGradient(px, py - 40, 0, px, py - 40, 260); g.addColorStop(0, 'rgba(220,240,255,0.9)'); g.addColorStop(1, 'rgba(220,240,255,0)'); ctx.fillStyle = g; ctx.fillRect(px - 260, py - 300, 520, 520); ctx.restore(); }
+      ctx.fillStyle = `rgba(255,255,255,${a*(t < 1.1 ? 0.35 + 0.3*Math.random() : 1)})`; ctx.fillRect(0, 0, W, H); }
+    { const rb = roomBlack(); if (rb > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, rb)})`; ctx.fillRect(0, 0, W, H); } }
+    if (downfall) R.fallScene(ctx, W, H, downfall.t, time, [T('fallA'), T('fallB')]);
+    { const wa = flyWhite(); if (wa > 0) { ctx.fillStyle = `rgba(255,252,240,${Math.min(1, wa)})`; ctx.fillRect(0, 0, W, H); } } /* flight whiteout */
+    if (olyGo) R.oly.climb(ctx, W, H, Math.min(1, olyGo.t/OLY_CLIMB), olyGo.up, time);
+    if (woodTurn && !woodTurn.hold && woodTurn.t > woodT0()) R.wood.flip(ctx, W, H, Math.min(1, woodFlipAt()), !!woodTurn.to);
     drawMinimap();
   }
-  function nameTag(sx, sy, n, t, isMe, nk){
-    const y = sy - 125*cam.z - Math.min(70, tierOf(t)*6)*cam.z;
-    ctx.textAlign = 'center'; ctx.font = `${Math.max(10, 11*cam.z)}px ${FONT}`; const tw = Math.max(ctx.measureText(tn(t)).width, n.length*8*cam.z) + 14;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(sx - tw/2, y - 14*cam.z, tw, 32*cam.z, 6) : ctx.rect(sx - tw/2, y - 14*cam.z, tw, 32*cam.z); ctx.fill();
-    ctx.font = `bold ${Math.max(10, 12*cam.z)}px ${FONT}`; ctx.fillStyle = isMe ? '#fff' : '#ddd'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
-    ctx.fillText(n, sx, y); ctx.font = `${Math.max(10, 11*cam.z)}px ${FONT}`; ctx.fillStyle = R.auraStyle(t).rainbow ? `hsl(${(time*90)%360},100%,70%)` : titleColor(t); ctx.fillText(tn(t), sx, y + 14*cam.z);
-    if (nk && nk !== 'none') { ctx.font = `italic 700 ${Math.max(10, 11*cam.z)}px ${FONT}`; ctx.fillStyle = '#ffd98a'; ctx.fillText(`「${byId(NICKS, nk)[S.lang]}」`, sx, y - 19*cam.z); }
-    ctx.shadowBlur = 0;
+  /* v2.27 labels sit above the highest wing, hat or horn, with no box; drawn after all characters */
+  let tags = [], myTagTop = 0;
+  function nameTag(sx, sy, c, sc, n, t, isMe, nk, ht, hl){
+    const H = ht > 0 ? HV_TITLES[ht - 1] : null;
+    tags.push({ x: sx, y: sy - sc*(R.lookTop(c) + 4), name: n, me: isMe, lv: hl || 0, nick: nk && nk !== 'none' ? `「${byId(NICKS, nk)[S.lang]}」` : '',
+      title: H ? H[S.lang === 'vi' ? 1 : 0] : tn(t), c1: H && H[2], c2: H && H[3], color: H ? H[3] : R.auraStyle(t).rainbow ? `hsl(${(time*90)%360},100%,70%)` : titleColor(t) });
   }
+  function drawTags(){ const k = Math.max(0.95, Math.min(1.3, cam.z*1.45)); tags.sort((a, b) => a.me - b.me); for (const o of tags) { const top = R.nameTag(ctx, o.x, o.y, k, o, time, FONT); if (o.me) myTagTop = top; } tags = []; }
+  // v2.17.3 — the minimap follows you and draws only what is around you (it used to show the whole map)
+  const MM_SPAN = { heaven: 6500, world: 3600 };                                  // world units across
+  const MM_BIOME = ['#40321f', '#24384a', '#463c22', '#34264a', '#24423a', '#46262a'];
+  const MM_HV = { hub: '#a8946a', garden: '#4f8a60', city: '#8a90a8', ruin: '#8c7a64', library: '#7a66a4', gate: '#b8a050' };
+  const MM_DECO = { rock: '#8a8480', tree: '#4f9a58', pillar: '#c8b890', crystal: '#a890ff', torch: '#ff9a40', skull: '#d8d0c0' };
+  function mmDot(x, y, r, col){ mctx.fillStyle = col; mctx.beginPath(); mctx.arc(x, y, r, 0, 7); mctx.fill(); }
+  function mmDiamond(x, y, r, col){ mctx.fillStyle = col; mctx.beginPath(); mctx.moveTo(x, y - r); mctx.lineTo(x + r, y); mctx.lineTo(x, y + r); mctx.lineTo(x - r, y); mctx.closePath(); mctx.fill(); mctx.strokeStyle = 'rgba(0,0,0,0.7)'; mctx.lineWidth = 1; mctx.stroke(); }
+  function mmArch(x, y, col){ mctx.strokeStyle = col; mctx.lineWidth = 2; mctx.beginPath(); mctx.moveTo(x - 3.5, y + 4); mctx.lineTo(x - 3.5, y - 3); mctx.moveTo(x + 3.5, y + 4); mctx.lineTo(x + 3.5, y - 3); mctx.moveTo(x - 6, y - 3.5); mctx.lineTo(x + 6, y - 3.5); mctx.stroke(); }
+  // a marker for an important place: stays on the rim, pointing the way, while the place is out of range
+  function mmPin(p, x, y, draw){ const s = mm.width, c = s/2, pad = 7; let [a, b] = p(x, y); const m = Math.max(Math.abs(a - c), Math.abs(b - c)); if (m > c - pad) { const f = (c - pad)/m; a = c + (a - c)*f; b = c + (b - c)*f; } draw(a, b); }
+  /* v2.23.0 the area map (like Inflation RPG): the land of this region cut into level areas. Opened by the Levels button only */
+  function openLevelMap(){ const w = hvnWhere(me.x, me.y, S), zid = typeof w === 'number' ? w : w.link[w.t < 0.5 ? 0 : 1]; if (!zid || zid > 7) return;
+    const z = zid === 7 ? { p: 0 } : hvnZone(zid), oL = z.polys ? olyLayerAt(me.x, me.y) || OLY[0] : null, M = oL ? olyLevelMap(oL) : zid === 2 ? (skyOnIsle(me.x, me.y) ? skyLevelMap() : woodLevelMap()) : zid === 6 ? gateLevelMap() : zid === 7 ? dayLevelMap(me.x, me.y) : hvnLevelMap(z), lv = Math.floor(hvS().lv), [x0, y0, x1, y1] = M.box, bw = x1 - x0, bh = y1 - y0;
+    const cw = Math.min(innerWidth*0.94 - 40, 720), k = Math.min(cw/bw, innerHeight*0.6/bh), W2 = Math.round(bw*k), H2 = Math.round(bh*k), dpr = Math.min(2, devicePixelRatio || 1);
+    $('zoneCard').classList.remove('show');
+    modal(`<div class="lvTitle">${esc(T('hz' + zid) + (oL ? ' · ' + oL[S.lang] : ''))}</div><canvas id="lvCanvas" width="${Math.round(W2*dpr)}" height="${Math.round(H2*dpr)}" style="width:${W2}px;height:${H2}px"></canvas><div style="margin-top:8px"><button class="btn" data-close>${T('close')}</button></div>`);
+    const c = $('lvCanvas').getContext('2d'), P = (x, y) => [(x - x0)*k, (y - y0)*k], disc = () => { c.beginPath(); for (const [x, y, r] of M.clip) { const [a, b] = P(x, y); c.moveTo(a + r*k, b); c.arc(a, b, r*k, 0, Math.PI*2); } for (const [ax, ay, bx, by] of M.boxes || []) { const [a, b] = P(ax, ay); c.rect(a, b, (bx - ax)*k, (by - ay)*k); } for (const Q_ of M.polys || []) { Q_.forEach(([x, y], i) => { const [a, b] = P(x, y); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); } };
+    c.scale(dpr, dpr); c.fillStyle = '#1a2250'; c.fillRect(0, 0, W2, H2);
+    c.strokeStyle = '#c8b080'; c.lineWidth = Math.max(3, HVN.bw*k*0.8); c.beginPath(); const on = q => M.clip.some(([x, y, r]) => Math.hypot(q[0] - x, q[1] - y) < r + 50) || (M.boxes || []).some(([ax, ay, bx, by]) => q[0] > ax - 50 && q[0] < bx + 50 && q[1] > ay - 50 && q[1] < by + 50); for (const s of hvnSegs()) if (s.z === zid && on(s.a) && on(s.b)) { c.moveTo(...P(...s.a)); c.lineTo(...P(...s.b)); } c.stroke();
+    disc(); c.strokeStyle = '#f0dca8'; c.lineWidth = 4; c.stroke();   /* coast line: half of it stays outside the fills */
+    c.save(); disc(); c.clip();
+    const ranks = [...new Set([M.fills ? 0 : z.p, ...(M.cells.map(q => q[4]))])].sort((a, b) => a - b), col = p => { if (!p) return '#dfe7f5'; const i = ranks.filter(v => v > 0).indexOf(p), n = Math.max(1, ranks.filter(v => v > 0).length - 1), t = i/n; return `hsl(${(130 - t*190 + 360) % 360},${42 + t*8}%,${46 - t*14}%)`; };
+    c.fillStyle = col(z.p); c.fillRect(0, 0, W2, H2);
+    for (const [Q_, p] of M.fills || []) { c.beginPath(); Q_.forEach(([x, y], i) => { const [a, b] = P(x, y); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); c.fillStyle = col(p); c.fill(); c.strokeStyle = 'rgba(255,250,225,0.8)'; c.lineWidth = 1.5; c.stroke(); }
+    for (const [a0, b0, a1, b1, p] of M.cells) { const [a, b] = P(a0, b0), [d, e] = P(a1, b1); c.fillStyle = col(p); c.fillRect(a, b, d - a + 0.6, e - b + 0.6); }
+    c.beginPath(); for (const [a0, b0, a1, b1] of M.lines) { c.moveTo(...P(a0, b0)); c.lineTo(...P(a1, b1)); } c.strokeStyle = 'rgba(176,224,255,0.95)'; c.lineWidth = 1.8; c.stroke(); c.restore();
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = `900 ${W2 < 420 ? 11 : 15}px ${FONT}`;
+    for (const [x, y, p] of M.labels) { const [a, b] = P(x, y), t = num(p); c.strokeStyle = 'rgba(10,8,24,0.85)'; c.lineWidth = 4; c.strokeText(t, a, b); c.fillStyle = p > lv ? '#ffc2bc' : '#ffffff'; c.fillText(t, a, b); }
+    const [mx, my] = P(Math.max(x0, Math.min(x1, me.x)), Math.max(y0, Math.min(y1, me.y))); c.fillStyle = '#ff3050'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(mx, my, 5, 0, Math.PI*2); c.fill(); c.stroke(); }
   function drawMinimap(){
-    const s = mm.width, k = s/(R.WORLD*2); mctx.fillStyle = 'rgba(8,6,12,0.85)'; mctx.fillRect(0, 0, s, s);
-    const p = (x, y) => [(x + R.WORLD)*k, (y + R.WORLD)*k];
-    mctx.fillStyle = '#f33'; let [x, y] = p(GATE.x, GATE.y); mctx.fillRect(x - 3, y - 3, 6, 6);
-    if (S.best >= MAX_TITLE) { const [a, b] = p(XENO.gate[0], XENO.gate[1]); mctx.fillStyle = '#40f0ff'; mctx.font = 'bold 10px serif'; mctx.textAlign = 'center'; mctx.fillText('🛸', a, b + 6); }
-    S.wells.forEach(i => { const [a, b] = p(...WELLS[i]); mctx.fillStyle = '#6fe'; mctx.beginPath(); mctx.arc(a, b, 3, 0, 7); mctx.fill(); });
-    S.stelae.forEach(i => { const [a, b] = p(...STELAE[i]); mctx.fillStyle = '#ca6'; mctx.fillRect(a - 1.5, b - 1.5, 3, 3); });
-    if (S.sanctSeen) { const [a, b] = p(SANCTUM.gate[0], SANCTUM.gate[1]); mctx.fillStyle = sanctCursed() ? '#ff2a60' : '#ffd040'; mctx.font = 'bold 10px serif'; mctx.textAlign = 'center'; mctx.fillText('⛩', a, b + 4); }
-    if (S.best >= MAX_TITLE) { const [a, b] = p(HELL_GATE.x, HELL_GATE.y); mctx.fillStyle = S.hgOpen ? '#ff3020' : '#a02020'; mctx.font = '9px sans-serif'; mctx.textAlign = 'center'; mctx.fillText('☠', a, b + 3); }
-    { const [a, b] = p(MIRROR_GATE.x, MIRROR_GATE.y); mctx.fillStyle = Net.now() >= (S.mirrorCD || 0) ? '#ff6a80' : '#555'; mctx.beginPath(); mctx.ellipse(a, b, 2.5, 4, 0, 0, 7); mctx.fill(); }
-    (S.riftSeen || []).forEach(i => { const [a, b] = p(RIFTS[i][0], RIFTS[i][1]); mctx.fillStyle = riftReady(i) ? RIFT_RANKS[RIFTS[i][2]].c : '#555'; mctx.save(); mctx.translate(a, b); mctx.rotate(Math.PI/4); mctx.fillRect(-3, -3, 6, 6); mctx.restore(); });
-    { const pool = unlockedBosses(S.t), now = Net.now(); for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now < ((S.roamCD || {})[i] || 0) || Math.hypot(r.x - me.x, r.y - me.y) > 1400) continue;
-      const [a, b] = p(r.x, r.y); mctx.fillStyle = '#b060ff'; mctx.font = '9px sans-serif'; mctx.textAlign = 'center'; mctx.fillText('☠', a, b + 3); } }
-    const ev = eventAt(Net.now()); if (ev.active && S.buffEv !== ev.idx) { const [a, b] = p(ev.x, ev.y); mctx.fillStyle = `hsl(${ev.type.h},100%,65%)`; mctx.beginPath(); mctx.arc(a, b, 4 + Math.sin(time*6)*1.5, 0, 7); mctx.fill(); }
-    for (const id in others) { const [a, b] = p(others[id].x, others[id].y); mctx.fillStyle = titleColor(others[id].t); mctx.fillRect(a - 2, b - 2, 4, 4); }
-    [x, y] = p(me.x, me.y); mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.arc(x, y, 3.5, 0, 7); mctx.fill();
-    mctx.strokeStyle = 'rgba(255,255,255,0.2)'; mctx.strokeRect(0.5, 0.5, s - 1, s - 1);
+    if (onHvn() && inMaze()) { const K = hvS().kills;
+      R.hvlMinimap(mctx, mm.width, maze, me, r => { if (r.type === 'entry') return '#7fd6ff'; const i = maze.keepers.indexOf(r.id);
+        return i >= 0 && !K[HVL_KEEPERS[i]] ? '#ff3048' : r.id === maze.heart && !K.h_ophanim ? '#d080ff' : r.id === maze.ids.seal ? (maze.doorOpen ? '#ffffff' : '#ffd040') : null; }); return; }
+    if (onHvn() && room) { const s = mm.width; mctx.fillStyle = 'rgba(20,16,24,0.9)'; mctx.fillRect(0, 0, s, s); mctx.strokeStyle = '#e0bc60'; mctx.strokeRect(s*0.15, s*0.2, s*0.7, s*0.6); const R0 = HVN.rooms[room.kind]; mctx.fillStyle = '#ff4060'; mctx.fillRect(s*0.15 + (me.x - R0.x + R0.w/2)/R0.w*s*0.7 - 2.5, s*0.2 + (me.y - R0.y + R0.h)/R0.h*s*0.6 - 2.5, 5, 5); return; }
+    if (onHvn() && skyOnIsle(me.x, me.y)) { R.skyIsle.map(mctx, mm.width, me, S, skyTurn, time); return; }   /* v2.44 the whole ring at once */
+    const hv = onHvn(), s = mm.width, span = hv ? MM_SPAN.heaven : MM_SPAN.world, k = s/span, p = (x, y) => [s/2 + (x - me.x)*k, s/2 + (y - me.y)*k];
+    const near = (x, y, r) => Math.abs(x - me.x) < span/2 + r && Math.abs(y - me.y) < span/2 + r;
+    mctx.save(); mctx.clearRect(0, 0, s, s); mctx.fillStyle = hv ? '#22305c' : '#06040a'; mctx.fillRect(0, 0, s, s);
+    if (hv) mmHeaven(p, k, near); else mmWorld(p, k, near);
+    for (const id in others) { const o = others[id]; if (!hv === !hvnOn(o.x, o.y, S)) mmPin(p, o.x, o.y, (a, b) => { mctx.fillStyle = titleColor(o.t); mctx.fillRect(a - 2, b - 2, 4, 4); }); }
+    mmDot(s/2, s/2, 4.2, '#000'); mmDot(s/2, s/2, 3, hv ? '#ff4060' : '#fff');
+    mctx.strokeStyle = 'rgba(255,255,255,0.2)'; mctx.lineWidth = 1; mctx.strokeRect(0.5, 0.5, s - 1, s - 1); mctx.restore();
+  }
+  // Maps 1–3 share one plane
+  function mmWorld(p, k, near){
+    const W0 = R.WORLD;
+    if (near(0, 0, W0)) {
+      const [ax, ay] = p(-W0, -W0), side = W0*2*k, [ox, oy] = p(0, 0);
+      mctx.save(); mctx.beginPath(); mctx.rect(ax, ay, side, side); mctx.clip();
+      for (let i = 0; i < 6; i++) { const a0 = -Math.PI + i*Math.PI/3; mctx.fillStyle = MM_BIOME[i]; mctx.beginPath(); mctx.moveTo(ox, oy); mctx.arc(ox, oy, W0*3*k, a0, a0 + Math.PI/3 + 0.01); mctx.closePath(); mctx.fill(); }
+      const g = mctx.createRadialGradient(ox, oy, 0, ox, oy, 700*k); g.addColorStop(0, 'rgba(190,170,255,0.45)'); g.addColorStop(1, 'rgba(190,170,255,0)'); mctx.fillStyle = g; mctx.fillRect(ox - 700*k, oy - 700*k, 1400*k, 1400*k);
+      mctx.globalAlpha = 0.6; for (const d of DECOR) if (near(d.x, d.y, 60)) { const [a, b] = p(d.x, d.y); mctx.fillStyle = MM_DECO[d.ty] || '#6a7a50'; mctx.fillRect(a - 1, b - 1, d.ty === 'grass' ? 1 : 2, d.ty === 'grass' ? 1 : 2); }
+      mctx.restore(); mctx.strokeStyle = 'rgba(255,220,150,0.5)'; mctx.lineWidth = 1.5; mctx.strokeRect(ax, ay, side, side);
+    }
+    if (S.xenoOpen && near(XENO.x, (XENO.y - W0)/2, 4000)) { // Map 2: the road up, then the island
+      const box = (x0, y0, x1, y1) => { const [a, b] = p(x0, y0); mctx.fillRect(a, b, (x1 - x0)*k, (y1 - y0)*k); }, oval = (x, y, rx, ry) => { const [a, b] = p(x, y); mctx.beginPath(); mctx.ellipse(a, b, rx*k, ry*k, 0, 0, 7); mctx.fill(); };
+      mctx.fillStyle = '#2a7080'; box(XENO.x - XENO.road, XENO.y + 1640, XENO.x + XENO.road, -W0 + 100);
+      mctx.fillStyle = '#1f5862'; oval(XENO.x, XENO.y, 720, 720); box(XENO.x - 520, XENO.y + 500, XENO.x + 520, XENO.y + 1650); box(XENO.x - 460, XENO.y - 1750, XENO.x + 460, XENO.y - 500); for (const q of [-1, 1]) oval(XENO.x + q*1150, XENO.y, 720, 500);
+      mctx.fillStyle = '#40d8e8'; for (const [x, y] of XENO_SPOTS.craters) oval(XENO.x + x, XENO.y + y, XENO.crater*0.6, XENO.crater*0.6);
+      for (const w of ['core', 'spire']) { const [x, y] = xenoAbs(XENO_SPOTS[w]); if (near(x, y, 100)) mmDiamond(...p(x, y), 3.5, '#c0ffff'); }
+    }
+    if (S.hgOpen && me.y > HELL.y0 - 3000) { // Map 3: the floor only, never the maze walls
+      const lim = hellLimitY(S), box = (x0, y0, x1, y1) => { if (y1 <= y0) return; const [a, b] = p(x0, y0); mctx.fillRect(a, b, (x1 - x0)*k, (y1 - y0)*k); }, cw = MAZE.cell/2 - MAZE.wall/2;
+      mctx.fillStyle = '#5a2018'; box(HELL.x - HELL.w*0.85, HELL.y0 - 40, HELL.x + HELL.w*0.85, Math.min(lim, HELL.y0 + 520));
+      for (let i = 0; i <= HELL.halls; i++) { const lo = i ? hallY(i - 1) : HELL.y0, hi = i < HELL.halls ? hallY(i) : hallY(HELL.halls - 1) + HELL.gap; if (lo > lim || !near(HELL.x, (lo + hi)/2, (hi - lo)/2 + MAZE.cols*MAZE.cell/2)) continue;
+        const m = mazeOf(i); mctx.fillStyle = '#44180f'; box(m.x0, m.top, m.x0 + m.C*MAZE.cell, Math.min(lim, m.bot)); mctx.fillStyle = '#5a2018'; box(HELL.x - cw, m.top - 700, HELL.x + cw, Math.min(lim, m.top)); box(HELL.x - cw, m.bot, HELL.x + cw, Math.min(lim, m.bot + 700)); }
+      for (let i = 0; i < HELL.halls; i++) { const y = hallY(i); if (y > lim || !near(HELL.x, y, 800)) continue; const [a, b] = p(HELL.x, y), r = (HELL.plaza + 160)*k; mctx.fillStyle = '#8a3020'; mctx.beginPath(); mctx.ellipse(a, b, r, r/1.3, 0, 0, 7); mctx.fill(); mmDiamond(a, b, 3.5, '#ffb060'); }
+    }
+    if (Math.abs(me.x) > W0 + 500 || Math.abs(me.y) > W0 + 500) return;           // the markers below all belong to Map 1
+    for (const i of S.wells) if (near(...WELLS[i], 0)) mmDot(...p(...WELLS[i]), 3, '#6fe');
+    for (const i of S.stelae) if (near(...STELAE[i], 0)) { const [a, b] = p(...STELAE[i]); mctx.fillStyle = '#ca6'; mctx.fillRect(a - 2, b - 2, 4, 4); }
+    for (const i of S.riftSeen || []) if (near(RIFTS[i][0], RIFTS[i][1], 0)) mmDiamond(...p(RIFTS[i][0], RIFTS[i][1]), 4, riftReady(i) ? RIFT_RANKS[RIFTS[i][2]].c : '#555');
+    { const pool = unlockedBosses(S.t), now = Net.now(); for (let i = 0; i < ROAMERS.length; i++) { const r = roamerAt(i, now, pool); if (now >= ((S.roamCD || {})[i] || 0) && near(r.x, r.y, 0) && Math.hypot(r.x - me.x, r.y - me.y) <= 1400) mmDot(...p(r.x, r.y), 3, '#b060ff'); } }
+    { const ready = Net.now() >= (S.mirrorCD || 0), put = (a, b) => { mctx.fillStyle = ready ? '#ff6a80' : '#555'; mctx.beginPath(); mctx.ellipse(a, b, 2.5, 4, 0, 0, 7); mctx.fill(); }; if (ready) mmPin(p, MIRROR_GATE.x, MIRROR_GATE.y, put); else if (near(MIRROR_GATE.x, MIRROR_GATE.y, 0)) put(...p(MIRROR_GATE.x, MIRROR_GATE.y)); }
+    if (S.sanctSeen) mmPin(p, SANCTUM.gate[0], SANCTUM.gate[1], (a, b) => mmArch(a, b, sanctCursed() ? '#ff2a60' : '#ffd040'));
+    if (S.best >= MAX_TITLE) { mmPin(p, HELL_GATE.x, HELL_GATE.y, (a, b) => mmArch(a, b, S.hgOpen ? '#ff3020' : '#a02020')); mmPin(p, XENO.gate[0], XENO.gate[1], (a, b) => mmArch(a, b, '#40f0ff')); }
+    const ev = eventAt(Net.now()); if (ev.active && S.buffEv !== ev.idx) mmPin(p, ev.x, ev.y, (a, b) => mmDot(a, b, 4 + Math.sin(time*6)*1.2, `hsl(${ev.type.h},100%,65%)`));
+    mmPin(p, GATE.x, GATE.y, (a, b) => { mctx.fillStyle = '#000'; mctx.fillRect(a - 4, b - 4, 8, 8); mctx.fillStyle = '#f33'; mctx.fillRect(a - 3, b - 3, 6, 6); });   // the next boss gate
+  }
+  // Map 4
+  function mmHeaven(p, k, near){
+    const poly = (pts, w, col) => { mctx.strokeStyle = col; mctx.lineWidth = w; mctx.lineJoin = 'round'; mctx.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = p(x, y); i ? mctx.lineTo(a, b) : mctx.moveTo(a, b); }); mctx.stroke(); };
+    const fixed = hvnBridgeFixed(S), open = hvnStairOpen(S), lerp = (s, t) => [s.a[0] + (s.b[0] - s.a[0])*t, s.a[1] + (s.b[1] - s.a[1])*t];
+    for (const s of hvnSegs()) { if (hvnCut(s, S)) continue; const w = Math.max(2, s.w*k), col = '#d8c8a0'; if (s.gap && !fixed) { poly([s.a, lerp(s, s.gap[0])], w, col); poly([lerp(s, s.gap[1]), s.b], w, col); } else poly([s.a, s.b], w, col); }
+    { const fill = (P, ox, oy, col) => { mctx.beginPath(); P.forEach(([x, y], i) => { const [a, b] = p(ox + x, oy + y); i ? mctx.lineTo(a, b) : mctx.moveTo(a, b); }); mctx.closePath(); mctx.fillStyle = col; mctx.fill(); mctx.strokeStyle = 'rgba(255,250,225,0.7)'; mctx.lineWidth = 1; mctx.stroke(); };   /* v2.47 */
+      if (open) { for (const f of FLIGHTS) if (near(HVN.x + (f.a[0] + f.b[0])/2, HVN.y + (f.a[1] + f.b[1])/2, f.l/2)) poly([[HVN.x + f.a[0], HVN.y + f.a[1]], [HVN.x + f.b[0], HVN.y + f.b[1]]], Math.max(2, DAY_W*k), '#ffe9a0'); for (const d of DAYS) if (near(HVN.x + d.x, HVN.y + d.y, d.r)) fill(d.poly, HVN.x + d.x, HVN.y + d.y, R.days.MM[d.k]); }
+      const [gx, gy] = gateWorld(0, 0); if (near(gx, gy, 6000)) { fill(GATE_PIER, gx, gy, '#d8c8a0'); for (const w of GATE_WINGS) fill(w.poly, gx, gy, R.sgate.MM[w.k]); mmDot(...p(gx, gy), GATE_COURT*k, '#fff0c0'); } }
+    const oL = olyLayerAt(me.x, me.y) || (near(HVN.x + HVN.zones[3].x, HVN.y + HVN.zones[3].y, 6500) ? OLY[0] : null);
+    if (oL) { const shape = P => { mctx.beginPath(); P.forEach(([x, y], i) => { const [a, b] = p(oL.cx + x, oL.cy + y); i ? mctx.lineTo(a, b) : mctx.moveTo(a, b); }); mctx.closePath(); };
+      for (const P of oL.water) { shape(P); mctx.fillStyle = oL.k === 'forge' ? '#b0401a' : oL.k === 'under' ? '#0c1c28' : '#2a7898'; mctx.fill(); }
+      mctx.strokeStyle = 'rgba(255,244,210,0.85)'; mctx.lineWidth = 2; for (const f of oL.walk) { shape(f.P); mctx.stroke(); }
+      mctx.fillStyle = R.oly.TH[oL.k].top; for (const f of oL.walk) { shape(f.P); mctx.fill(); }
+      for (const [dy, on] of [[OLY_UP[1], oL.i < OLY_UNDER - 1], [OLY_DOWN[1], oL.i > 0], [OLY_HOME[1], oL.i === OLY_UNDER - 1 && olyDown(S, oL.boss)]]) if (on) mmDot(...p(oL.cx, oL.cy + dy), 3.2, '#ffd86a');
+      if (hvBossShown(oL.boss, S) && !hvS().kills[oL.boss]) mmDiamond(...p(oL.cx, oL.cy + OLY_BOSS[1]), 4.5, '#ff3048'); if (oL.i) return; }
+    if (skyRun(S) && near(...woodWorld(...SKY_BOW_FROM), 9500)) R.skyIsle.BOW.forEach((c, i) => poly(SKY_BOW.pts.map(([x, y]) => woodWorld(x + (i - 3)*58, y)), Math.max(1, 60*k), c));   /* v2.44 */
+    if (near(HVN.x + WOOD_AT[0], HVN.y + WOOD_AT[1], 10000)) { const night = woodNight(S);
+      for (const w of WOOD_PATHS) { const can = woodCan(w, S); if (w.when === 'f' && !can) continue; const col = w.when === 'f' ? '#b8f070' : !can ? 'rgba(255,255,255,0.13)' : w.when === 'a' ? '#a88a60' : w.when === 's' ? '#ffd860' : '#8cb4ff'; poly(w.pts.map(([x, y]) => woodWorld(x, y)), Math.max(1.5, w.w*k*(can ? 0.8 : 0.3)), col); }
+      for (const c of WOOD) { if (!near(...woodWorld(c.x, c.y), c.r)) continue; mctx.beginPath(); c.poly.forEach(([x, y], i) => { const [a, b] = p(...woodWorld(x, y)); i ? mctx.lineTo(a, b) : mctx.moveTo(a, b); }); mctx.closePath(); mctx.fillStyle = night ? '#2c4a6c' : '#4f8a60'; mctx.fill(); }
+      for (const [ci, dx, dy] of WOOD_WHEELS) { const [x, y] = woodWorld(WOOD[ci].x + dx, WOOD[ci].y + dy); if (near(x, y, 200)) { mmDot(...p(x, y), 4, night ? '#9cc0ff' : '#ffd860'); mmDot(...p(x, y), 1.8, '#201408'); } } }
+    for (const z of HVN.zones) { const ox = HVN.x + z.x, oy = HVN.y + z.y;
+      for (const [x0, y0, x1, y1] of z.rects || []) if (near(ox + (x0 + x1)/2, oy + (y0 + y1)/2, Math.max(x1 - x0, y1 - y0))) { const [a, b] = p(ox + x0, oy + y0); mctx.fillStyle = MM_HV[z.k] || '#8a90a8'; mctx.fillRect(a, b, (x1 - x0)*k, (y1 - y0)*k); }
+      if (z.id === 5 && near(ox, oy - 700, 2600)) { const [a, b] = p(ox - 2000, oy - 1300); mctx.fillStyle = '#b9aadc'; mctx.fillRect(a, b, 4000*k, 1300*k); const [c, d] = p(ox, oy - 1900); mctx.beginPath(); mctx.moveTo(a + 1100*k, b); mctx.lineTo(c, d); mctx.lineTo(a + 2900*k, b); mctx.fill(); }
+      for (const [dx, dy, r] of z.isles) if (!z.port && near(ox + dx, oy + dy, r)) { const [a, b] = p(ox + dx, oy + dy); mmDot(a, b, r*k + 1, 'rgba(235,240,255,0.75)'); mmDot(a, b, r*k, MM_HV[z.k] || '#8a90a8'); }
+      for (const [dx, dy, r] of z.terr || []) if (near(ox + dx, oy + dy, r)) { const [a, b] = p(ox + dx, oy + dy); mmDot(a, b, r*k, 'rgba(255,255,255,0.09)'); mctx.strokeStyle = 'rgba(255,255,255,0.35)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.arc(a, b, r*k, 0, 7); mctx.stroke(); }
+      if (z.plan) mmPlan(z, ox, oy, p, k, near, poly);
+      for (const [id, dx, dy] of z.polys ? [] : z.boss || []) if (near(ox + dx, oy + dy, 0) && !hvS().kills[id] && hvBossShown(id, S)) mmDiamond(...p(ox + dx, oy + dy), 4.5, '#ff3048');
+      mmPin(p, ox, oy, (a, b) => { const s = mm.width; if (Math.min(a, b, s - a, s - b) <= 7.5) { mmDot(a, b, 3.2, '#000'); mmDot(a, b, 2.2, MM_HV[z.k] || '#fff'); } });   // which way the other regions lie
+    }
+  }
+  function mmPlan(z, ox, oy, p, k, near, poly){
+    const box = (x, y, w, h, col) => { if (!near(x + w/2, y + h/2, Math.max(w, h)/2)) return; const [a, b] = p(x, y); mctx.fillStyle = col; mctx.fillRect(a, b, Math.max(1.5, w*k), Math.max(1.5, h*k)); };
+    const oval = (x, y, rx, ry, col) => { if (!near(x, y, Math.max(rx, ry))) return; const [a, b] = p(x, y); mctx.fillStyle = col; mctx.beginPath(); mctx.ellipse(a, b, Math.max(1, rx*k), Math.max(1, ry*k), 0, 0, 7); mctx.fill(); };
+    const COURT = { cobble: '#a89a88', sand: '#c8b078', marble: '#d8d8e0', road: '#b0a48c' };
+    for (const [x, y, rx, ry, tex, round] of z.plan.courts) round ? oval(ox + x, oy + y, rx, ry, COURT[tex] || '#b0a48c') : box(ox + x - rx, oy + y - ry, rx*2, ry*2, COURT[tex] || '#b0a48c');
+    for (const [x, y, rx, ry] of z.plan.lawns) oval(ox + x, oy + y, rx, ry, '#5c9460');
+    for (const [w, ...q] of z.plan.lanes) { const pts = []; for (let i = 0; i + 1 < q.length; i += 2) pts.push([ox + q[i], oy + q[i + 1]]); poly(pts, Math.max(1.5, w*k), '#c8b890'); }
+    if (z.id === 3) poly([[ox, oy + 5900], [ox, oy - 3100]], 300*k, '#d8c8a0');                    // the great avenue
+    for (const d of z.deco) { const t = d[0], x = ox + d[1], y = oy + d[2]; if (!near(x, y, 1400)) continue;
+      if (t === 'house') { const e = HOUSE_W[d[3] || 0]; box(x + e[0], y - 260, e[1] - e[0], 260, '#a8584a'); }
+      else if (t === 'cathedral') box(x - 1300, y - 620, 2600, 620, '#e8e0f0'); else if (t === 'hall') box(x - 450, y - 260, 900, 260, '#b86a50');
+      else if (t === 'dome') oval(x, y - 120, 190*(d[3] || 1), 150*(d[3] || 1), '#6a8ad8');
+      else if (t === 'spire' || t === 'megatower') oval(x, y, t === 'spire' ? 130 : 260, t === 'spire' ? 130 : 260, '#e8e0f0');
+      else if (t === 'gateP') oval(x, y, 70, 70, '#e8e0d0'); else if (t === 'colonnade') box(x - 380, y - 90, 760, 90, '#d8d0c0');
+      else if (t === 'lake') oval(x, y, 320, 230, '#58b0e8'); else if (t === 'bigfountain' || t === 'fountain') oval(x, y, 180, 180, '#80d0ff');
+      else if (t === 'oak' || t === 'cypress') oval(x, y, 60, 60, '#2f6e42'); else if (t === 'silvertree') oval(x, y, 80, 80, '#8fd0c0'); else if (t === 'worldsapling') oval(x, y - 100, 420, 320, '#a8e8d8'); else if (t === 'firsttemple') box(x - 800, y - 380, 1600, 380, '#f4ecd0'); else if (t === 'windmill' || t === 'belltower' || t === 'scales') oval(x, y - 110, 200, 200, '#ffd86a'); else if (t === 'treehouse') oval(x, y - 200, 380, 330, '#7fd8c0'); else if (t === 'halogate') { oval(x - 1000, y, 220, 220, '#ffffff'); oval(x + 1000, y, 220, 220, '#ffffff'); box(x - 780, y - 40, 1560, 80, '#ffe08a'); } else if (t === 'stall') box(x - 80, y - 90, 160, 90, '#e0a850'); else if (t === 'shrine') box(x - 220, y - 220, 440, 220, '#ffe9a0'); }
+    const P = z.palace; if (P) { box(ox + P.x0, oy + P.y0, P.x1 - P.x0, P.y1 - P.y0, '#f0e4c0'); }
   }
 
   // ---------------- Draw fight ----------------
@@ -1215,20 +2089,27 @@
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     const floorY = H*0.78;
     ctx.save(); if (f.shake > 0) { ctx.translate((Math.random() - 0.5)*f.shake, (Math.random() - 0.5)*f.shake); f.shake = Math.max(0, f.shake - dt*30); }
+    if (f.hvId === 'h_hades' || f.hvId === 'h_skollhati') R.dread(ctx, f.hvId, W, H, floorY, time, f.Rt.fx.ph);   /* v3.0.1 */
     if (f.tower) R.towerArena(ctx, W, H, floorY, f.tower.fl, time, f.tower.guardian);
     // floor perspective lines
     ctx.strokeStyle = boss ? `hsla(${f.hue},60%,30%,0.25)` : 'rgba(150,140,255,0.15)'; ctx.lineWidth = 1;
     for (let i = -12; i <= 12; i++) { ctx.beginPath(); ctx.moveTo(W/2 + i*30, floorY - 70); ctx.lineTo(W/2 + i*W*0.12, H); ctx.stroke(); }
     for (let i = 0; i < 8; i++) { const y = floorY - 70 + Math.pow(i/8, 2)*(H - floorY + 70); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
     const sc = Math.min(W, H)/520;
-    const lx = W*0.24, rx = W*0.72;
+    const FR = f.kind === 'hvboss' && R.bossFrame && R.bossFrame[f.B.id] || null, psc = sc*(FR ? FR.pl : 1), body = !!(FR && FR.body); let faceUp = 0;   /* v2.30 giants · faceUp: how high a colossus' face is (px) */
+    const lx = W*(body ? 0.2 : 0.24), rx = W*(body ? 0.69 : 0.72);
+    let FA = null, G = null;
     // boss / right side
     if (boss) {
       const S0_ = Math.min(H*(f.tower ? 0.72 : 0.62), W*(f.tower ? 0.5 : 0.45)) * (f.tower ? Math.min(1.12, 0.9 + f.tower.fl/150) * (f.tower.guardian ? 1.12 : 1) : (0.85 + subOf(f.g)/20*0.25) * (isRealmEnd(f.g) ? 1.15 : 1));
-      const S_ = Math.min(S0_, floorY*0.74);
+      let S_ = Math.min(S0_, floorY*0.74)*(f.kind === 'hvboss' ? 0.52 : f.kind === 'hvmob' ? (f.hvElite ? 0.48 : 0.42) : 1); /* v2.14.0 Heaven foes are drawn ~2 S tall */
+      const BX = R.bossBox && R.bossBox[f.B.id]; if (body) { S_ = FR.face ? Math.min(floorY*0.66/(FR.face - FR.sink), W*0.44/FR.hw) : Math.min(floorY/3.75, W*0.19); if (FR.face) faceUp = (FR.face - FR.sink)*S_; } else if (BX) S_ = Math.min(S_, (floorY - 70)/BX[1], W*0.34/BX[0]); /* v2.16 the redrawn giants are sized to fit the screen · v2.30 a colossus runs off the top */
       // fog
       for (let i = 0; i < 4; i++) { const fx = (time*20*(i + 1) + i*300) % (W + 400) - 200; const g = ctx.createRadialGradient(fx, floorY - 40, 0, fx, floorY - 40, 260); g.addColorStop(0, `hsla(${f.hue},70%,20%,0.18)`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(fx - 260, floorY - 300, 520, 520); }
-      const lunge = f.Rt.atk > 0 ? -f.Rt.atk*40 : 0;
+      /* v2.19 Map 4 foes strike their own way (render32) instead of the zigzag beam; everyone else lunges as before */
+      FA = R.foeAtk && R.foeAtk.has(f.B.id) ? R.foeAtk : null;
+      if (FA) { FA.frame(f, dt); G = { W, H, floorY, sc, S: S_, rx, tx: lx, ty: floorY - 66*psc, tsc: body ? 0.72 : 1, sx: rx - S_*0.45, sy: floorY - S_*1.12 }; FA.under(ctx, f, G); }
+      const lunge = !FA && f.Rt.atk > 0 ? -f.Rt.atk*40 : 0, mo = FA ? FA.motion(f, G) : null;
       const flicker = Math.random() < 0.03 ? 0.2 : 1;
       ctx.globalAlpha = f.phase === 'intro' ? Math.min(1, f.timer/2.5) * flicker : (f.phase === 'end' && f.result === true ? Math.max(0, 1 - f.timer/1.8) : flicker);
       f.aBoost = Math.max(0, f.aBoost - dt*0.5);
@@ -1236,25 +2117,30 @@
         const ph = Math.max(0, Math.min(9, Math.floor((1 - Math.max(0, f.Rt.hp)/f.Rt.st.hp)*10))), ti = Math.round(ph*UNL/9);
         const tShow = ti >= UNL ? MAX_TITLE + 1 : realmStart(ti) + realmSize(ti) - 1;
         if (ph !== f.memPhase) { f.memPhase = ph; f.Rt.fx = {}; f.memT = 2.2; f.memName = TIERS[ti][S.lang]; if (ph > 0) { flash(titleColor(tShow), 0.6); sfx.transform(); } }
-        R.character(ctx, rx + lunge*0.5, floorY, sc*1.45, { t: tShow, sk: S.sk, as: 'realm', face: -1, fx: f.Rt.fx, mirror: true, seed: 7, moving: false }, time);
+        R.character(ctx, rx + lunge*0.5, floorY, sc*1.45, { t: tShow, sk: S.sk, as: 'realm', wing: f.L.wg || null, wingLv: f.L.wl, wpn: f.L.wp, atk: f.Rt.atk, face: -1, fx: f.Rt.fx, mirror: true, seed: 7, moving: false }, time);
         if (f.memT > 0) { f.memT -= dt; ctx.save(); ctx.globalAlpha = Math.min(1, f.memT); ctx.textAlign = 'center'; ctx.font = `800 ${Math.max(16, 22*sc)}px ${FONT}`; ctx.fillStyle = titleColor(tShow); ctx.shadowColor = '#000'; ctx.shadowBlur = 8;
           ctx.fillText('🪞 ' + T('memory').replace('{r}', f.memName), rx, floorY - 290*sc); ctx.restore(); }
       } else
-      if (f.kind === 'mirror') { R.character(ctx, rx + lunge*0.5, floorY, sc*1.3, { t: S.t, sk: S.sk, as: S.as, face: -1, fx: f.Rt.fx, mirror: true, seed: 7, moving: false }, time); } else {
-      ctx.save(); ctx.globalAlpha *= 1; R.bossAura(ctx, rx + lunge, floorY, S_, time, f.form, Math.max(f.aBoost, f.towerBoost || 0)); ctx.restore();
+      if (f.kind === 'mirror') { R.character(ctx, rx + lunge*0.5, floorY, sc*1.3, { t: S.t, sk: S.sk, as: S.as, wing: f.L.wg || null, wingLv: f.L.wl, wpn: f.L.wp, atk: f.Rt.atk, face: -1, fx: f.Rt.fx, mirror: true, seed: 7, moving: false }, time); } else {
+      if (mo) { ctx.save(); ctx.translate(rx + mo.dx, floorY + mo.dy); ctx.rotate(mo.rot); ctx.scale(mo.s, mo.s); ctx.translate(-rx, -floorY); }
+      ctx.save(); ctx.globalAlpha *= 1; if (!body) R.bossAura(ctx, rx + lunge, floorY, S_, time, f.form, Math.max(f.aBoost, f.towerBoost || 0)); ctx.restore();
       if (f.q) Object.assign(f.Rt.fx, { qs: f.q.shield/f.q.shieldMax, qe: f.q.enr ? 1 : 0, qr: f.q.rev ? 1 : 0 });
       if (f.kind === 'hg') R.skullAura(ctx, rx + lunge, floorY, S_, time, f.riftI ? 130 : 0); // v2.5 skull aura in the fight too
       if (f.hell && f.Rt.el && R.elemAura) R.elemAura(ctx, rx + lunge, floorY, S_, time, f.Rt.el, f.kind === 'hall'); // v2.8
-      R.boss(ctx, f.B.id, rx + lunge, floorY, S_, time, { hue: f.hue, hurt: f.Rt.hurt, atk: f.Rt.atk, g: f.g, target: [lx - rx, -S_*0.3], fx: f.Rt.fx }); }
+      R.boss(ctx, f.B.id, rx + lunge, floorY + (body && FR.sink || 0)*S_, S_, time, { hue: f.hue, hurt: f.Rt.hurt, atk: f.Rt.atk, g: f.g, target: [lx - rx, -S_*0.3], fx: f.Rt.fx });
+      if (mo) ctx.restore(); }
       ctx.globalAlpha = 1;
+      if (body) { const g = ctx.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, 'rgba(0,0,0,0.72)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, 170); }   /* keeps the health bars readable over it */
       if (f.Rt.hurt > 0) burn(rx, floorY - S_*0.5, S_*0.3);
       if (f.result === true && f.phase === 'end' && f.timer < 1.8) burn(rx, floorY - S_*0.5, S_*0.5);
     } else {
-      R.character(ctx, rx - (f.Rt.atk > 0 ? f.Rt.atk*30 : 0), floorY, sc*1.3, { t: f.Rt.t, moving: false, fx: f.Rt.fx, face: -1, seed: 2, sk: f.Rt.sk, as: f.Rt.as }, time);
+      R.character(ctx, rx - (f.Rt.atk > 0 ? f.Rt.atk*30 : 0), floorY, sc*1.3, { t: f.Rt.t, moving: false, fx: f.Rt.fx, face: -1, seed: 2, sk: f.Rt.sk, as: f.Rt.as, wing: f.Rt.wg || null, wingLv: f.Rt.wl, wpn: f.Rt.wp, atk: f.Rt.atk, horn: f.Rt.hn, tail: f.Rt.tl }, time);
     }
     // left = player / challenger
-    R.character(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0), floorY, sc*1.3, { t: f.L.t, moving: false, fx: f.L.fx, face: 1, seed: 1, sk: f.L.sk, as: f.L.as, horn: f.kind === 'pvp' ? 0 : hornLv(), tail: f.kind !== 'pvp' && tailOn() }, time);
-    if (f.pet) R.petDup(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, 80*sc, time, f.pet.dup, s_ => R.petField(ctx, f.pet.id, lx - 95*sc, floorY + 6*sc, s_, time, f.pet.lv)); // v2.7 pet fights beside you
+    R.character(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0) - (FA ? (f.kb || 0)*18*sc : 0), floorY, psc*1.3, { t: f.L.t, moving: false, fx: f.L.fx, face: 1, seed: 1, sk: f.L.sk, as: f.L.as, wing: f.L.wg || null, wingLv: f.L.wl, wpn: f.L.wp, atk: f.L.atk, horn: f.L.hn, tail: f.L.tl }, time);
+    if (f.hvId === 'h_veiled') { R.wardBind(ctx, lx + (f.L.atk > 0 ? f.L.atk*30 : 0) - (FA ? (f.kb || 0)*18*sc : 0), floorY, psc*1.3, time, f.blaze); f.blaze = Math.max(0, (f.blaze || 0) - dt); }
+    if (f.pet) R.petDup(ctx, f.pet.id, lx - 95*psc, floorY + 6*psc, 80*psc, time, f.pet.dup, s_ => R.petField(ctx, f.pet.id, lx - 95*psc, floorY + 6*psc, s_, time, f.pet.lv)); // v2.7 pet fights beside you
+    if (FA) FA.over(ctx, f, G);
     if (f.L.hurt > 0) { ctx.fillStyle = 'rgba(255,0,0,0.12)'; ctx.fillRect(0, 0, W, H); }
     if (f.revs && f.revs.length) { f.revs = f.revs.filter(r => (r.life -= dt) > 0); /* v2.11.9 revival effect */
       for (const r of f.revs) { const x = r.side === 'L' ? lx : rx, k = r.life/1.6, t = 1 - k, hgt = (r.side === 'R' && boss ? H*0.6 : 280*sc);
@@ -1264,23 +2150,30 @@
         for (let i = 0; i < 10; i++) { const a = i*0.63 + r.life*3, yy = floorY - ((t*1.6 + i/10) % 1)*hgt; ctx.fillStyle = `rgba(255,240,180,${0.8*k})`; ctx.beginPath(); ctx.arc(x + Math.sin(a)*w*0.6, yy, 3*sc, 0, Math.PI*2); ctx.fill(); }
         ctx.restore(); ctx.save(); ctx.globalAlpha = Math.min(1, k*2); ctx.textAlign = 'center'; ctx.font = `900 ${Math.round(30*Math.max(0.8, sc))}px ${FONT}`; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(40,20,0,0.9)'; ctx.lineJoin = 'round';
         const ty = floorY - (r.side === 'R' && boss ? H*0.16 : 105*sc) - t*12; /* below the number stack */ ctx.strokeText('✦ ' + T('revived') + ' ✦', x, ty); ctx.fillStyle = '#ffe07a'; ctx.fillText('✦ ' + T('revived') + ' ✦', x, ty); ctx.restore(); } }
+    // v3.0 the strike you chose (your own hits; a pet keeps its beam). In a duel the other side brings its own
+    R.strikes(ctx, f, dt, time, from => from === 'L' ? f.L.ak : f.kind === 'mirror' || f.B && f.B.id === 'finalmirror' ? f.L.ak : boss ? null : f.Rt.ak, from => { const l = from === 'L', ph = 60*(l ? psc : sc), S1 = l && boss ? Math.min(H*0.44, W*0.36) : 132*sc;
+      return { x0: l ? lx + 20 : rx - 20, y0: floorY - ph, x1: l ? rx : lx, y1: floorY - (l && boss ? (faceUp ? Math.min(H*0.34, faceUp*0.62) : H*0.25) : 60*(l ? sc : psc)), fy: floorY, S: S1, sc: Math.max(0.6, sc), col: l ? R.auraColor(f.L.t, time, null, f.L.fx.A) : R.auraColor(f.Rt.t || f.L.t, time, null, f.Rt.fx.A || f.L.fx.A) }; });
     // beams
     f.beams = f.beams.filter(b => (b.life -= dt) > 0);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const b of f.beams) { const fromL = b.from === 'L'; const x0 = fromL ? lx + 20 : rx - 20, x1 = fromL ? rx : lx; const y0 = floorY - 60*sc, y1 = floorY - (fromL && boss ? H*0.25 : 60*sc);
+    for (const b of f.beams) { if (FA && b.from === 'R') continue; const fromL = b.from === 'L'; const x0 = fromL ? lx + 20 : rx - 20, x1 = fromL ? rx : lx; const y0 = !fromL && faceUp ? floorY - faceUp*0.8 : floorY - 60*(fromL ? psc : sc), y1 = floorY - (fromL && boss ? H*0.25 : 60*(fromL ? sc : psc));
       const col = fromL ? R.auraColor(f.L.t, time, null, f.L.fx.A) : (boss ? `hsl(${f.hue},100%,45%)` : R.auraColor(f.Rt.t, time, null, f.Rt.fx.A)); const w_ = (b.crit ? 14 : 6)*sc*(b.life/0.35);
       ctx.strokeStyle = col; ctx.lineWidth = w_; ctx.shadowColor = col; ctx.shadowBlur = 20; ctx.beginPath(); ctx.moveTo(x0, y0);
       for (let i = 1; i <= 8; i++) ctx.lineTo(x0 + (x1 - x0)*i/8, y0 + (y1 - y0)*i/8 + (i < 8 ? (Math.random() - 0.5)*20*sc : 0)); ctx.stroke();
       ctx.lineWidth = w_*0.35; ctx.strokeStyle = '#fff'; ctx.stroke(); }
     ctx.restore();
     // numbers
-    f.nums = f.nums.filter(n => (n.life -= dt) > 0); ctx.textAlign = 'center';
+    f.nums = f.nums.filter(n => n.wait > 0 ? (n.wait -= dt, true) : (n.life -= dt) > 0); ctx.textAlign = 'center'; /* n.wait: held until the strike lands */
+    f.fx = f.fx || []; /* v2.17.0 hit sparks and heal glow */
+    for (const n of f.nums) if (!n.fxd && !(n.wait > 0)) { n.fxd = 1; if (n.miss || n.imm || n.stun || n.rev || n.elc) continue; const x = n.side === 'R' ? rx : lx, y = floorY - (n.side === 'R' && boss ? H*0.24 : 62*(n.side === 'L' ? psc : sc));
+      if (n.heal) FightUI.rise(f.fx, x, y, '#60ff9a'); else FightUI.burst(f.fx, x + (Math.random() - 0.5)*60*sc, y + (Math.random() - 0.5)*70*sc, n.el ? EL_COL[n.el] : n.crit ? '#ffcc33' : n.side === 'L' ? '#ff5a4a' : '#bfe8ff', { crit: n.crit, r: 40*Math.max(0.7, sc), sp: 230*Math.max(0.7, sc) }); }
+    FightUI.drawFx(ctx, f.fx, dt);
     for (const n of f.nums) if (n.ln === undefined) { /* v2.11.2: give each new number its own lane so numbers popping together do not stack */
       n.l0 = n.life; if (numSt() === 1) { n.rx = (Math.random() - 0.5)*190; n.ry = (Math.random() - 0.5)*120; } /* v2.11.3 scattered */
       if (numSt() === 2) { const st = f.nums.filter(o => o !== n && o.side === n.side && o.ln !== undefined && o.l0 - o.life < 0.9); n.ln = st.length ? Math.max(...st.map(o => o.ln)) + 1 : 0; continue; } /* v2.11.3 Maple: each hit of a burst stacks on top of the last */
       const used = new Set(f.nums.filter(o => o !== n && o.side === n.side && o.ln !== undefined && o.l0 - o.life < 0.7).map(o => o.ln)); let k = 0; while (used.has(k) && k < 7) k++; n.ln = k; }
     const LANE = [0, -1, 1, -2, 2, -3, 3, -4];
-    for (const n of f.nums) { const x = n.side === 'R' ? rx : lx, faint = n.imm || n.miss; /* v2.11.2: the many IMMUNE / miss tags are small and faint */ const nz = W < 600 ? 0.72 : 1; /* phones: smaller numbers */ ctx.font = `bold ${(faint ? 14 : n.crit ? 30 : 20)*Math.max(0.8, sc)*nz}px ${FONT}`; ctx.fillStyle = n.heal ? '#60ff90' : n.el ? EL_COL[n.el] : n.crit ? '#ffcc33' : (n.side === 'L' ? '#ff5050' : '#fff');
+    for (const n of f.nums) { if (n.wait > 0) continue; const x = n.side === 'R' ? rx : lx, faint = n.imm || n.miss; /* v2.11.2: the many IMMUNE / miss tags are small and faint */ const nz = W < 600 ? 0.72 : 1; /* phones: smaller numbers */ ctx.font = `bold ${(faint ? 14 : n.crit ? 30 : 20)*Math.max(0.8, sc)*nz}px ${FONT}`; ctx.fillStyle = n.heal ? '#60ff90' : n.el ? EL_COL[n.el] : n.crit ? '#ffcc33' : (n.side === 'L' ? '#ff5050' : '#fff');
       ctx.globalAlpha = Math.min(1, n.life*2)*(faint ? 0.55 : 1); const tx = n.elc ? EL_ICO[n.elc] + ' ' + T('elRot') : n.stun ? T('stunned') : n.miss ? T('qMiss') : n.rev ? '🔥 ' + (n.pct !== undefined ? n.pct : Math.round((me_ => me_.hp/me_.st.hp*100)(n.side === 'L' ? f.L : f.Rt))) + '%' : n.imm ? T('immune') : (n.heal ? '+' : '') + (n.el ? EL_ICO[n.el] : '') + (n.crit ? '✴' : '') + fmt(n.v) + (n.eff > 1 ? ' ▲' : n.eff < 1 ? ' ▼' : ''); const hw = ctx.measureText(tx).width/2 + 6;
       const age = n.l0 - n.life, pop = 1 + 0.6*Math.max(0, 1 - age/0.12); let px, py;
       if (numSt() === 1) { px = x + n.rx*sc*nz; py = floorY - 190*sc + n.ry*sc*nz - age*25; }
@@ -1314,10 +2207,9 @@
       if (f.ph4 !== undefined) { const X_ = XAFFIXES.find(a => a.id === XPHASES[f.ph4]); chips.push([`♻ → ${X_.ico} ${X_[S.lang]}`, '#c080ff', 'rgba(25,0,40,0.8)']); }
       if ((f.Rt.pas || []).length) { const tw = f.tower; f.Rt.pas.forEach(id => { const P = PASSIVES[id]; if (P) chips.push([`${tw ? '😈' : '🧬'} ${P.ico} ${P[S.lang]}${tw ? ' ' + ROMAN((f.Rt.prank || {})[id] || 1) : ''}${id === 'rebirth' && f.Rt.fx.reborn ? ' ✓' : ''}`, tw ? '#ff7040' : '#40f0ff', tw ? 'rgba(40,10,0,0.8)' : 'rgba(0,25,40,0.8)']); }); }
       if (f.mech) chips.push([`🔱 ${T('mechTransform').replace('{h}', Math.round(f.mech[0]*100)).replace('{a}', Math.round((f.mech[1] - 1)*100))}${f.mechDone ? ' ✓' : ''}`, '#c080ff', 'rgba(25,0,40,0.75)']);
-      { const lp = f.L.pas || []; ctx.textAlign = 'left'; ctx.font = `600 12px ${FONT}`; lp.forEach((id, i) => { const P = PASSIVES[id]; if (!P) return; const r = (f.L.prank || {})[id] || 1, txt = `${P.ico} ${P[S.lang]} ${ROMAN(r)}${id === 'rebirth' && f.L.fx.reborn ? ' ✓' : ''}`, w = ctx.measureText(txt).width + 16, x = 16, y = 100 + i*24;
-        ctx.fillStyle = 'rgba(0,20,30,0.75)'; ctx.fillRect(x, y - 15, w, 20); ctx.strokeStyle = '#60e0ff'; ctx.strokeRect(x, y - 15, w, 20); ctx.fillStyle = '#d8f8ff'; ctx.fillText(txt, x + 8, y); }); }
-      ctx.textAlign = 'right'; ctx.font = `600 12px ${FONT}`; chips.forEach(([txt, bc, bg], i) => { const w = ctx.measureText(txt).width + 16, x = W - 16, y = 100 + i*24;
-        ctx.fillStyle = bg; ctx.fillRect(x - w, y - 15, w, 20); ctx.strokeStyle = bc; ctx.strokeRect(x - w, y - 15, w, 20); ctx.fillStyle = '#ffe8d0'; ctx.fillText(txt, x - 8, y); }); }
+      { const lp = f.L.pas || []; ctx.textAlign = 'left'; ctx.font = `600 12px ${FONT}`; lp.forEach((id, i) => { const P = PASSIVES[id]; if (!P) return; const r = (f.L.prank || {})[id] || 1, txt = `${P.ico} ${P[S.lang]} ${ROMAN(r)}${id === 'rebirth' && f.L.fx.reborn ? ' ✓' : ''}`, w = ctx.measureText(txt).width + 16, x = 16, y = (document.body.classList.contains('noticeOn') ? 122 : 108) + i*25;
+        FightUI.chip(ctx, x, y, txt, '#60e0ff', 'rgba(0,20,30,0.82)', 'left', '#d8f8ff'); }); }
+      ctx.textAlign = 'right'; ctx.font = `600 12px ${FONT}`; chips.forEach(([txt, bc, bg], i) => FightUI.chip(ctx, W - 16, (document.body.classList.contains('noticeOn') ? 122 : 108) + i*25, txt, bc, bg, 'right', '#ffe8d0')); }
     if (f.tower) { const nar = W < 760; /* v2.11.2: on narrow screens the floor title moves above the name row */ ctx.textAlign = 'center'; ctx.font = `900 ${nar ? 13 : Math.max(14, 18*sc)}px ${FONT}`; ctx.fillStyle = `hsl(${(260 + Math.floor((f.tower.fl - 1)/10)*37) % 360},100%,75%)`; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
       ctx.fillText(f.tower.fl >= TOWER_NEW_FROM && f.tower.fl <= HELL_TO ? '🔥 ' + T('hellFloor').replace('{n}', f.tower.fl) : '🗼 ' + T('towerFloor').replace('{n}', f.tower.fl), W/2, nar ? 15 : 30); ctx.shadowBlur = 0;
       if (f.tower.hell) { const gr = ctx.createLinearGradient(0, H*0.55, 0, H); gr.addColorStop(0, 'rgba(120,10,0,0)'); gr.addColorStop(1, `rgba(200,40,0,${0.35 + Math.sin(time*2)*0.08})`); ctx.fillStyle = gr; ctx.fillRect(0, H*0.55, W, H*0.45);
@@ -1329,11 +2221,13 @@
       ctx.fillText(f.nmTier ? '👁 ' + T('nmSanct') + ' · ' + T('nmTier').replace('{n}', ROMAN(f.nmTier)) : '⛩ ' + T('sanctum') + (f.B.cursed ? ' · ' + T('sanctCursedOn') : ''), W/2, 30); ctx.shadowBlur = 0; }
     // intro text
     if (f.phase === 'intro') { ctx.textAlign = 'center'; ctx.font = `italic ${Math.max(16, 22*sc)}px ${FONT}`;
-      f.intro.forEach((line, i) => { const t0 = i*1.3; const vis_ = Math.max(0, Math.min(line.length, Math.floor((f.timer - t0)*28))); ctx.fillStyle = boss ? '#d8c8c8' : '#fff'; ctx.fillText(line.slice(0, vis_), W/2, H*0.18 + i*34*sc); }); }
+      const un = f.hvId === 'h_unwritten', top = H*(un ? 0.72 : 0.18);   /* v2.35 its lines are written under the two of you, on a dark strip */
+      if (un) { const g = ctx.createLinearGradient(0, top - 70*sc, 0, top + 150*sc); g.addColorStop(0, 'rgba(3,2,8,0)'); g.addColorStop(0.25, 'rgba(3,2,8,0.78)'); g.addColorStop(0.75, 'rgba(3,2,8,0.78)'); g.addColorStop(1, 'rgba(3,2,8,0)'); ctx.fillStyle = g; ctx.fillRect(0, top - 70*sc, W, 220*sc); }
+      f.intro.forEach((line, i) => { const t0 = i*1.3; const vis_ = Math.max(0, Math.min(line.length, Math.floor((f.timer - t0)*28))); ctx.fillStyle = un ? '#fff' : boss ? '#d8c8c8' : '#fff'; ctx.fillText(line.slice(0, vis_), W/2, top + i*34*sc); }); }
     // bars
-    const bar = (x, y, w, hp, max, name, t, isBoss) => { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, y, w, 14); ctx.fillStyle = isBoss ? '#a00' : '#3c3'; ctx.fillRect(x, y, w*Math.max(0, hp/max), 14);
-      ctx.strokeStyle = '#000'; ctx.strokeRect(x, y, w, 14);
-      const lab = isBoss ? (f.kind === 'rift' ? '⛩ ' + RIFT_RANKS[RIFTS[f.riftI][2]][S.lang] : f.kind === 'roam' ? '☠ ' + T('roamName') : f.kind === 'echo' ? '👻 ' + T('echoName') : f.kind === 'mirror' ? '🪞 ' + T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : '') : tn(t);
+    const bar = (x, y, w, hp, max, name, t, isBoss, side, o) => { const sd = side === 'L' ? f.L : f.Rt; if (!sd.ui) sd.ui = {};
+      FightUI.hpBar(ctx, sd.ui, x, y, w, hp, max, { side, boss: isBoss, emblem: o, time, dt, hurt: sd.hurt });
+      ctx.save(); const lab = isBoss ? (f.kind === 'rift' ? '⛩ ' + RIFT_RANKS[RIFTS[f.riftI][2]][S.lang] : f.kind === 'roam' ? '☠ ' + T('roamName') : f.kind === 'echo' ? '👻 ' + T('echoName') : f.kind === 'mirror' ? '🪞 ' + T('mirrorChance').replace('{p}', Math.round(mirrorChance(S)*100)) : '') : tn(t);
       /* v2.11.2 long names: shrink 13 → 11 px; still too long → drop the trailing " · form" parts (the banner shows them); then shrink to 9 px and add an ellipsis.
          The name always keeps at least 55 % of the bar; the label on the right (title / rank) shrinks or gets cut instead. */
       const fit = (str, room, f0, f1, bold) => { let fs = f0; const fo = () => ctx.font = `${bold ? 'bold ' : ''}${fs}px ${FONT}`; fo(); while (fs > f1 && ctx.measureText(str).width > room) { fs--; fo(); }
@@ -1341,14 +2235,17 @@
       ctx.font = `11px ${FONT}`; const labW = lab ? ctx.measureText(lab).width + 10 : 0, room = Math.max(w*0.55, w - labW);
       let nm = String(name || ''); ctx.font = `bold 11px ${FONT}`; const parts = nm.split(' · ');
       while (parts.length > 1 && ctx.measureText(parts.join(' · ')).width > room) parts.pop(); if (parts.length < nm.split(' · ').length) nm = parts.join(' · ');
-      nm = fit(nm, room, 13, 9, true); const nmW = ctx.measureText(nm).width; ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(nm, x, y - 6);
-      if (lab) { const l2 = fit(lab, w - nmW - 10, 11, 8, false); ctx.textAlign = 'right'; ctx.fillStyle = isBoss ? '#f88' : titleColor(t); ctx.fillText(l2, x + w, y - 6); }
-      ctx.textAlign = 'right'; ctx.font = `11px ${FONT}`; ctx.fillStyle = '#ddd'; ctx.fillText(`${fmt(Math.max(0, hp))} / ${fmt(max)}`, x + w, y + 28); };
-    const bw = Math.min(320, W*0.4);
-    bar(16, 40, bw, f.L.hp, f.L.st.hp, f.L.name, f.L.t, false);
-    bar(W - bw - 16, 40, bw, f.Rt.hp, f.Rt.st.hp, f.Rt.name, f.Rt.t, boss);
-    if (f.av && f.av.armor > 0) { const x = W - bw - 16, k = f.av.armor/f.av.armorMax; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, 70, bw, 6); ctx.fillStyle = '#c8d8ff'; ctx.fillRect(x, 70, bw*k, 6); } // v2.10.6 Avīci Armor bar
-    if (f.q) { const x = W - bw - 16, k = Math.max(0, f.q.shield/f.q.shieldMax); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, 70, bw, 6); ctx.fillStyle = '#ffe9a8'; ctx.shadowColor = '#fff2b0'; ctx.shadowBlur = k > 0 ? 10 : 0; ctx.fillRect(x, 70, bw*k, 6); ctx.shadowBlur = 0; } // armor bar under the HP bar
+      nm = fit(nm, room, 13, 9, true); const nmW = ctx.measureText(nm).width; ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; const out = (s_, X, Y) => { ctx.strokeText(s_, X, Y); ctx.fillText(s_, X, Y); };
+      ctx.fillStyle = '#fff'; ctx.textAlign = side === 'L' ? 'left' : 'right'; out(nm, side === 'L' ? x + 34 : x + w - 20, y - 8);
+      if (lab) { const l2 = fit(lab, w - nmW - 44, 11, 8, false); ctx.textAlign = side === 'L' ? 'right' : 'left'; ctx.fillStyle = isBoss ? '#f88' : titleColor(t); ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3; out(l2, side === 'L' ? x + w : x, y - 8); }
+      /* v2.17.3 the numbers sit under the bar, never on it (and under the armor bar when there is one) */
+      const under = side === 'R' && ((f.av && f.av.armor > 0) || f.q); ctx.textAlign = 'center'; ctx.font = `800 11.5px ${FONT}`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#fff';
+      out(`${fmt(Math.max(0, hp))} / ${fmt(max)}`, x + w/2 + (side === 'L' ? 8 : -8), y + 36 + (under ? 10 : 0)); ctx.restore(); };
+    const bw = Math.min(320, W*0.4), top = document.body.classList.contains('noticeOn') ? 56 : 42; /* stay clear of the news ribbon */
+    bar(14, top, bw, f.L.hp, f.L.st.hp, f.L.name, f.L.t, false, 'L', 'sparkles');
+    bar(W - bw - 14, top, bw, f.Rt.hp, f.Rt.st.hp, f.Rt.name, f.Rt.t, boss, 'R', boss ? 'skull' : 'swords');
+    if (f.av && f.av.armor > 0) FightUI.subBar(ctx, W - bw - 14, top + 25, bw, f.av.armor/f.av.armorMax, '#c8d8ff', 'R'); // v2.10.6 Avīci Armor bar
+    if (f.q) FightUI.subBar(ctx, W - bw - 14, top + 25, bw, f.q.shield/f.q.shieldMax, '#ffe9a8', 'R', true); // armor bar under the HP bar
   }
   function burn(x, y, r){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 14; i++) { const a = Math.random()*7, d = Math.random()*r;
     ctx.fillStyle = `hsla(${20 + Math.random()*30},100%,${50 + Math.random()*30}%,0.6)`; ctx.beginPath(); ctx.arc(x + Math.cos(a)*d, y + Math.sin(a)*d, 3 + Math.random()*8, 0, 7); ctx.fill(); } ctx.restore(); }
@@ -1357,17 +2254,39 @@
   const lobbyChar = { moving: false, fx: {}, face: 1, seed: 0 };
   function drawLobby(){
     ctx.fillStyle = '#06050a'; ctx.fillRect(0, 0, W, H);
-    const t = Math.max(1, S.best >= 1 ? S.t : 1); lobbyChar.t = t; lobbyChar.sk = S.sk; lobbyChar.as = S.as;
+    const t = Math.max(1, S.best >= 1 ? S.t : 1); lobbyChar.t = t; lobbyChar.sk = S.sk; lobbyChar.as = S.as; lobbyChar.wpn = wpnOf(S);
     R.character(ctx, W > 980 ? W*0.82 : W/2, H*0.9, Math.min(2.4, H/330), lobbyChar, time);
   }
 
+  // ---------------- Heaven sound: where am I? ----------------
+  let sndArea = 'hub', sndNext = 'hub', sndSince = 0;
+  function hvSound(){ if (scene === 'lobby' || !onHvn()) return null;
+    if (room) return { area: inMaze() ? 'library' : 'room', surface: 'wood', bridge: 0, water: 0, bell: 0, fight: scene === 'fight' };
+    const w = hvnWhere(me.x, me.y, null); let area = sndArea, bridge = 0, surface = 'stone', water = 0, bell = 0;
+    if (w && typeof w === 'object') { bridge = 1; area = HVN.zones[w.link[w.t < 0.5 ? 0 : 1] - 1].k; surface = 'wood'; }
+    else if (w === 7) area = (dayAt(me.x, me.y) || {}).i === 6 ? 'summit' : 'gate'; else if (w >= 1 && w <= 6) area = HVN.zones[w - 1].k;
+    if (area !== sndNext) { sndNext = area; sndSince = time; } if (sndNext !== sndArea && (time - sndSince > 1.2 || sndArea === 'room')) sndArea = sndNext;   // no flapping at a border
+    if (!bridge) surface = sndArea === 'garden' ? 'grass' : sndArea === 'hub' || sndArea === 'gate' || sndArea === 'summit' ? 'cloud' : 'stone';
+    const z = HVN.zones.find(z => z.k === sndArea); if (z) { if (!z._water) z._water = z.deco.filter(d => d[0] === 'fountain' || d[0] === 'bigfountain' || d[0] === 'lake' || d[0] === 'fall');
+      const lx = me.x - HVN.x - z.x, ly = me.y - HVN.y - z.y; for (const d of z._water) water = Math.max(water, 1 - Math.hypot(lx - d[1], ly - d[2])/(d[0] === 'fountain' ? 650 : 1400));
+      if (sndArea === 'city') bell = Math.max(0, 1 - Math.hypot(lx, ly + 4150)/6500); }
+    return { area: sndArea, surface, bridge, water: Math.max(0, water), bell, fight: scene === 'fight' }; }
+
   // ---------------- Main loop ----------------
   let last = performance.now();
+  /* v2.44.1 a hidden tab gets no frames at all, so a clock in a worker (which the browser does not slow down) moves the world on instead. Nothing is drawn meanwhile */
+  function hiddenStep(){ if (!document.hidden || scene === 'lobby') return; const now = performance.now(); let d = Math.min(90, (now - last)/1000); if (d < 0.09) return; last = now;
+    while (d > 0.004) { const dt = Math.min(0.05, d); d -= dt; time += dt; pvpTick(); unlockTick(); if (scene === 'world') updateWorld(dt); else if (scene === 'fight') { fightStep(dt); if (fight) { fight.beams.length = 0; if (fight.nums.length > 60) fight.nums.splice(0, fight.nums.length - 20); if (fight.atks) fight.atks.length = 0; } } else break; }
+    floaters.length = 0; flashA = 0; const hs = hvSound(); AudioM.music(scene === 'fight' && fight ? (fight.kind === 'pvp' ? 'pvp' : hs ? 'h_fight' : 'fight') : hs ? 'h_' + hs.area : 't' + Math.min(UNL, tierOf(S.t)));
+    if (scene === 'fight') Net.sendMe(Object.assign(meNet(), { mv: 0 })); }
+  (() => { try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},100)'], { type: 'text/javascript' }))); w.onmessage = hiddenStep; } catch(e){} setInterval(hiddenStep, 1000); })();   /* the plain timer is the spare one */
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (scene !== 'lobby') save(); } else if (scene !== 'lobby') { cam.x = me.x; cam.y = me.y; refreshHUD(true); } });
   function frame(now){
-    requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last)/1000); last = now; time += dt;
-    AudioM.music(scene === 'lobby' ? 'lobby' : scene === 'fight' && fight ? (fight.kind === 'pvp' ? 'pvp' : 'fight') : 't' + Math.min(UNL, tierOf(S.t)));
-    AudioM.aura(Math.min(UNL, tierOf(S.t)), me.moving, scene === 'world');
+    requestAnimationFrame(frame); now = Math.max(now, last);
+    if (scene !== 'lobby') autoSharp(now - last); const dt = Math.min(0.05, (now - last)/1000); last = now; time += dt;
+    const hs = hvSound(); HvSound.scene(hs); if (hs && me.moving && scene === 'world' && !rtr && !fly) HvSound.walk(hs.surface);
+    AudioM.music(scene === 'lobby' ? 'lobby' : scene === 'fight' && fight ? (fight.kind === 'pvp' ? 'pvp' : hs ? 'h_fight' : 'fight') : hs ? 'h_' + hs.area : 't' + Math.min(UNL, tierOf(S.t)));
+    AudioM.aura(Math.min(UNL, tierOf(S.t)), me.moving, scene === 'world', hs ? 0.45 : 1);
     pvpTick(); unlockTick();
     if (scene === 'lobby') drawLobby();
     else if (scene === 'world') { updateWorld(dt); drawWorld(dt); refreshHUD(false); }

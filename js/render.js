@@ -270,11 +270,12 @@ const R = (() => {
     ctx.restore();
   }
 
+  let starDot;   // v2.22: a blurred dot made once, instead of blurring nine of them every frame
+  function starSprite(){ if (!starDot) { starDot = document.createElement('canvas'); starDot.width = starDot.height = 64; const g = starDot.getContext('2d'); g.fillStyle = '#fff'; g.shadowColor = '#bcd'; g.shadowBlur = 16; g.beginPath(); g.arc(32, 32, 7, 0, TAU); g.fill(); } return starDot; }
   function orbitStars(ctx, cx, cy, w, h, time, sc, back){
     for (let i = 0; i < 9; i++) { const a = time*(0.8 + (i%3)*0.3) + i*0.7; const s = Math.sin(a); if ((s < 0) !== back) continue;
       const px = cx + Math.cos(a)*w*1.5, py = cy + s*w*0.45 + (i%3 - 1)*h*0.35; const r = (1.5 + (i%3))*sc*(back ? 0.7 : 1.1);
-      ctx.fillStyle = '#fff'; ctx.shadowColor = '#bcd'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill(); }
-    ctx.shadowBlur = 0;
+      const d = r*64/7; ctx.drawImage(starSprite(), px - d/2, py - d/2, d, d); }
   }
   function infinity(ctx, cx, cy, w, h, time, sc, hue, back){
     ctx.lineWidth = 2.5*sc;
@@ -319,27 +320,38 @@ const R = (() => {
     const P = pose(tier, time + (c.seed||0), c.moving, c.phase||0, subOf(t));
     if (c.tail && !c.moving && R.demonPose) R.demonPose(P, time + (c.seed||0)); // v2.10 Demon King stance
     // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, 16*sc*(1 - Math.min(0.5, (P.float||0)/120)), 6*sc, 0, 0, TAU); ctx.fill();
-    auraBack(ctx, x, y, sc, t, time + (c.seed||0), c.moving, c.fx, P);
+    if (!c.bare) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, 16*sc*(1 - Math.min(0.5, (P.float||0)/120)), 6*sc, 0, 0, TAU); ctx.fill(); }
+    if (!c.bare) { const dm = c.auraDim || 0; if (dm) { ctx.save(); ctx.globalAlpha *= 1 - dm; } auraBack(ctx, x, y, sc, t, time + (c.seed||0), c.moving, c.fx, P); if (dm) ctx.restore(); } /* v2.13.5 auraDim: softer aura indoors */
     const A = c.fx.A;
     const isVoid = A.void && t <= MAX_TITLE && !(SK && SK.body);
     ctx.save(); if (c.face < 0) { ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
-    if (A.afterimage) { ctx.save(); for (let k = 1; k <= 2; k++) { const o = Math.sin(time*1.7 + k*2)*10*k*sc; ctx.globalAlpha = 0.28/k;
+    if (A.afterimage && !c.bare) { ctx.save(); for (let k = 1; k <= 2; k++) { const o = Math.sin(time*1.7 + k*2)*10*k*sc; ctx.globalAlpha = 0.28/k;
       stickman(ctx, x + o, y - Math.cos(time*1.3 + k)*4*sc, sc, P, { color: hsl(k === 1 ? A.h : (A.h2 || A.oh), 100, 70), outline: false, headFill: 'rgba(0,0,0,0)' }); } ctx.restore(); }
-    if (A.glitch && Math.random() < 0.3) { const o = rnd(2, 5)*sc; stickman(ctx, x - o, y, sc, P, { color: 'rgba(0,255,255,0.5)' }); stickman(ctx, x + o, y, sc, P, { color: 'rgba(255,0,140,0.5)' }); }
+    if (A.glitch && !c.bare && Math.random() < 0.3) { const o = rnd(2, 5)*sc; stickman(ctx, x - o, y, sc, P, { color: 'rgba(0,255,255,0.5)' }); stickman(ctx, x + o, y, sc, P, { color: 'rgba(255,0,140,0.5)' }); }
     const eye = tier >= 2 ? (isVoid ? '#fff' : auraColor(t, time, 80, A)) : null;
     const acc = SK ? SK.acc : [], hair = tier >= 2 ? auraColor(t, time, 70, A) : '#1a1a1a';
     const MR = c.mirror; // v1.5: your Reflection (dark copy, red eyes, a smile)
     if (c.tail && R.demonTail) R.demonTail(ctx, x, y, sc, P, time + (c.seed||0));
     const g = stickman(ctx, x, y, sc, P, { outlineColor: MR ? 'rgba(255,40,70,0.9)' : SK && SK.outline ? SK.outline : (isVoid ? 'rgba(200,140,255,0.8)' : null), color: MR ? '#0a0a10' : SK && SK.body ? SK.body : (isVoid ? '#0a0010' : (tier >= 8 ? '#fffbe8' : '#f2f2f2')),
       headFill: MR ? '#000' : isVoid ? '#000' : '#121212', eyes: MR ? '#ff2a40' : (acc.includes('shades') || acc.includes('fox')) ? null : eye, glow: MR ? '#ff2040' : tier >= 3 ? auraColor(t, time, null, A) : null, smile: c.smile || MR,
-      before: acc.length && R.skinBack ? geo => R.skinBack(ctx, geo, acc, time, hair) : null, after: acc.length && R.skinFront ? geo => R.skinFront(ctx, geo, acc, time, hair, eye) : null });
-    if (c.horn && R.demonHorns && g) R.demonHorns(ctx, g, c.horn, time + (c.seed||0));
+      before: (acc.length && R.skinBack) || (c.wing && R.wings) ? geo => { if (c.wing && R.wings) R.wings(ctx, geo, c.wing, c.wingLv == null ? 0 : c.wingLv, time + (c.seed||0)); if (acc.length && R.skinBack) R.skinBack(ctx, geo, acc, time, hair); } : null, /* v2.13 wings */ after: acc.length && R.skinFront ? geo => R.skinFront(ctx, geo, acc, time, hair, eye) : null });
+    if (c.horn && R.demonHorns && g) R.demonHorns(ctx, g, c.horn, time + (c.seed||0)); 
+    if (c.wpn && R.weapon) R.weapon(ctx, { x, fy: g.fy, H: 62*sc, sc }, c.wpn, time, c);   /* v3.0 the weapon at your side */
     ctx.restore();
-    auraFront(ctx, x, y, sc, t, time + (c.seed||0), c.moving, c.fx, P);
+    if (!c.bare) { const dm = c.auraDim || 0; if (dm) { ctx.save(); ctx.globalAlpha *= 1 - dm; } auraFront(ctx, x, y, sc, t, time + (c.seed||0), c.moving, c.fx, P); if (dm) ctx.restore(); }
     if (A.shake && !c.moving) c.shake = 1.5; else c.shake = 0;
     return g;
   }
+
+  /* v2.27 units from the feet to the highest pixel of body, wings, hat or horns. Drawn once per look on a spare canvas and remembered. */
+  const tops = {}; let topCv = null;
+  const lookTop = c => { const key = [c.t, c.sk, c.as, c.horn, c.tail, c.wing, c.wingLv].join('|'); if (tops[key]) return tops[key];
+    const W = 420, H = 420, fy = 370, sc = 1.7; if (!topCv) { topCv = document.createElement('canvas'); topCv.width = W; topCv.height = H; }
+    const g = topCv.getContext('2d', { willReadFrequently: true }); let top = 50;
+    for (const tm of [0, 0.8, 1.9]) { g.clearRect(0, 0, W, H); character(g, W/2, fy, sc, Object.assign({}, c, { bare: 1, moving: false, face: 1, seed: 0, fx: {} }), tm);
+      const d = g.getImageData(0, 0, W, H).data;
+      scan: for (let y = 0; y < fy; y++) for (let x = 0; x < W; x += 2) if (d[(y*W + x)*4 + 3] > 110) { top = Math.max(top, (fy - y)/sc); break scan; } }
+    return (tops[key] = top); };
 
   // ---------------- World ----------------
   function groundColor(wx, wy){
@@ -622,5 +634,5 @@ const R = (() => {
     ctx.save(); ctx.scale(-1, 1); stickman(ctx, 0, 0, sc, P, { color: '#000', headFill: '#000', eyes: '#fff', smile: true }); ctx.restore();
   }
 
-  return { flameShape, eye, hsl, rnd, SQ, WORLD, character, drawGround, genDecor, decor, gate, well, stele, boss, stickman, pose, auraColor, auraStyle, hash };
+  return { flameShape, eye, hsl, rnd, SQ, WORLD, lookTop, character, drawGround, genDecor, decor, gate, well, stele, boss, stickman, pose, auraColor, auraStyle, hash };
 })();

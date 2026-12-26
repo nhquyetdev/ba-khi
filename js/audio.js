@@ -4,7 +4,7 @@ const AudioM = (() => {
   let ac = null, master, musicBus, sfxBus, auraBus, revIn, delayIn;
   const vol = { m: 0.5, s: 0.8, a: 0.5 }; let muted = false;
   const files = {}; // key -> url (found in /audio)
-  const FILE_KEYS = ['bgm/lobby', 'bgm/fight', 'bgm/pvp', 'bgm/unlimited', 'bgm/default', ...Array.from({ length: 13 }, (_, i) => `bgm/tier${i + 1}`),
+  const FILE_KEYS = ['bgm/heaven', ...['hub', 'city', 'garden', 'ruin', 'library', 'gate', 'summit', 'room', 'fight'].map(a => 'bgm/heaven_' + a), 'bgm/lobby', 'bgm/fight', 'bgm/pvp', 'bgm/unlimited', 'bgm/default', ...Array.from({ length: 13 }, (_, i) => `bgm/tier${i + 1}`),
     'sfx/aura', ...Array.from({ length: 13 }, (_, i) => `sfx/aura_tier${i + 1}`), 'sfx/levelup', 'sfx/title', 'sfx/hit', 'sfx/hurt', 'sfx/win', 'sfx/lose', 'sfx/transform', 'sfx/event', 'sfx/find', 'sfx/rebirth'];
   const EXTS = ['mp3'];
 
@@ -80,7 +80,8 @@ const AudioM = (() => {
 
   let cur = null, curKey = null, step = 0, nextT = 0, pendingTrack = null, shiftSc = 0;
   let fileEl = null, fileFade = 1, fileKey = null;
-  function fileFor(key){ if (key === 'lobby') return files['bgm/lobby'] || files['bgm/default'];
+  function fileFor(key){ if (key.startsWith('h_')) return files['bgm/heaven_' + key.slice(2)] || files[key === 'h_fight' ? 'bgm/fight' : 'bgm/heaven']; /* v2.17.0 */
+    if (key === 'lobby') return files['bgm/lobby'] || files['bgm/default'];
     if (key === 'fight') return files['bgm/fight']; if (key === 'pvp') return files['bgm/pvp'] || files['bgm/fight'];
     if (key === 't13') return files['bgm/unlimited'] || files['bgm/tier13'] || files['bgm/default'];
     const m = /^t(\d+)$/.exec(key); if (m) return files[`bgm/tier${+m[1] + 1}`] || files['bgm/default']; return null; }
@@ -91,7 +92,7 @@ const AudioM = (() => {
     if (fileEl) { const old = fileEl; fileEl = null; let v = old.volume; const iv = setInterval(() => { v -= 0.05; if (v <= 0) { old.pause(); clearInterval(iv); } else old.volume = v; }, 60); }
     if (url) { cur = null; fileEl = new Audio(url); fileEl.loop = true; fileFade = 0; fileEl.volume = 0; fileEl.play().catch(()=>{}); fileKey = url;
       const iv = setInterval(() => { fileFade = Math.min(1, fileFade + 0.05); if (fileEl) fileEl.volume = muted ? 0 : vol.m*0.7*fileFade; if (fileFade >= 1) clearInterval(iv); }, 80); return; }
-    cur = THEMES[key] || THEMES.t0; step = 0; nextT = ac.currentTime + 0.3;
+    cur = key.startsWith('h_') ? null : THEMES[key] || THEMES.t0; step = 0; nextT = ac.currentTime + 0.3;   // h_* = Heaven, played by audio2.js
   }
   function tick(){
     if (!ac || !cur || muted || vol.m <= 0.001) { if (ac) nextT = ac.currentTime + 0.1; return; }
@@ -121,9 +122,9 @@ const AudioM = (() => {
 
   // ---------- aura sound ----------
   let auraNodes = null, auraEl = null, auraLevel = 0, auraTier = -1, crackT = 0;
-  function aura(tier, moving, on){
+  function aura(tier, moving, on, mult = 1){
     if (!ac) return;
-    const target = on ? Math.min(1, 0.18 + tier*0.07) * (moving ? 1.25 : 1) : 0;
+    const target = on ? Math.min(1, 0.18 + tier*0.07) * (moving ? 1.25 : 1) * mult : 0;
     const url = files[`sfx/aura_tier${Math.min(13, tier + 1)}`] || files['sfx/aura'];
     if (url) {
       if (auraNodes) { auraNodes.g.gain.setTargetAtTime(0, ac.currentTime, 0.2); }
@@ -148,6 +149,7 @@ const AudioM = (() => {
   function tone(f, d, type='sine', v=0.15, slide=0){ if (!ac || muted) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f;
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f*slide), ac.currentTime + d); g.gain.value = v; g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d); o.connect(g); g.connect(sfxBus); o.start(); o.stop(ac.currentTime + d); }
 
-  return { probe, ensure, music, aura, sfx, tone, files,
+  const kit = () => ac && ({ ac, musicBus, sfxBus, revIn, delayIn, noiseBuf, vol, muted: () => muted });
+  return { probe, ensure, music, aura, sfx, tone, files, kit, fileActive: () => !!fileEl,
     setVol(o){ Object.assign(vol, o); applyVol(); }, setMuted(m){ muted = !!m; applyVol(); }, get vol(){ return vol; }, get key(){ return curKey; } };
 })();
