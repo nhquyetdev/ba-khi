@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>GodK Bá Khí v3.0.10</title>
+<title>GodK Bá Khí v3.1.2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400;1,600&family=Cormorant+Garamond:wght@600&display=swap&subset=vietnamese" rel="stylesheet">
 <style>
@@ -71,6 +71,7 @@
   #transBtn{position:absolute;bottom:200px;left:50%;transform:translateX(-50%);display:none}
   #hvnBtn{position:absolute;bottom:196px;left:50%;transform:translateX(-50%);display:none;border-color:#ffe08a;color:#fff2c8}
   #hvnLoad{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,#fffdf3,#f3e6c4);color:#8a6418}
+  #hvnLoad.fz{background:radial-gradient(circle at 50% 40%,#3c1218,#0c0510 70%);color:#ffc89a} #hvnLoad.fz .bar{background:rgba(255,150,90,.16)}
   #hvnLoad b{font-size:34px;letter-spacing:6px} #hvnLoad i{font-size:14px;opacity:.75} #hvnLoad .bar{width:min(320px,70vw);height:6px;border-radius:3px;background:rgba(138,100,24,.2);overflow:hidden} #hvnBar{height:100%;width:0;background:linear-gradient(90deg,#ffd36a,#fff6d0)}
   #hellBtn{position:absolute;bottom:146px;left:50%;transform:translateX(-50%);display:none;border-color:#ff5030;color:#ffd0c0}
   #hEnc{font-size:12px;color:#ffb0a0;margin-top:4px} .encBar{display:inline-block;width:90px;height:7px;background:#2a0808;border-radius:4px;vertical-align:middle;overflow:hidden} .encBar i{display:block;height:100%;background:linear-gradient(90deg,#ffd23a,#ff2a1a)}
@@ -150,6 +151,7 @@
   .wItem b{font-size:13px}.wItem small{font-size:11px;color:#aaa}
   .wItem.on{border-color:#ffd35a;box-shadow:0 0 8px rgba(255,210,80,.4)}
   .wItem.lockedW{opacity:.55;cursor:default}
+  .hasNew{position:relative}.hasNew::after{content:'';position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:#ffd45e;box-shadow:0 0 9px 2px rgba(255,176,48,.75);pointer-events:none}   /* v3.1.1 something waits inside */
   .wItem.wPic{flex-direction:row;align-items:center;gap:8px;padding:5px 8px 5px 5px}.wItem>span{display:flex;flex-direction:column;gap:2px}.wItem.wPic canvas{width:52px;height:52px;flex:none;border-radius:7px;background:radial-gradient(circle at 50% 45%,#2c2344,#120d1e)}.wItem.wPic span{display:flex;flex-direction:column;gap:2px;min-width:0}
   .hvPick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 4px}.hvCard{display:flex;flex-direction:column;gap:3px;padding:6px 6px 9px;border-radius:12px;border:1px solid #6a5a30;background:#16121f;color:#fff2c8;font-family:inherit;cursor:pointer;text-align:center;transition:transform .14s,box-shadow .14s}.hvCard canvas{width:100%;border-radius:8px;display:block;margin-bottom:4px}.hvCard b{font-size:16px;letter-spacing:.4px}.hvCard small{font-size:12px;color:#c9b8a8}
   .hvCard:not(.shut):hover{transform:translateY(-2px);box-shadow:0 0 22px rgba(255,220,130,.42);border-color:#ffe08a}.hvCard.shut{border-color:#4a3448;color:#cdb9c6;cursor:not-allowed}@media (max-width:560px){.hvPick{grid-template-columns:1fr}.hvCard canvas{max-height:24vh;object-fit:cover}}
@@ -400,97 +402,100 @@ body.lite .btn:hover,body.lite .btn:active{filter:none}
 <div id="modal"><div id="modalBody"></div></div>
 
 <script src="config.js"></script>
-<script src="js/icons.js?v=3.0.10"></script>
-<script src="js/data.js?v=3.0.10"></script>
-<script src="js/olympus.js?v=3.0.10"></script>
-<script src="js/bridges.js?v=3.0.10"></script>
-<script src="js/forest.js?v=3.0.10"></script>
-<script src="js/skyisle.js?v=3.0.10"></script>
-<script src="js/sevendays.js?v=3.0.10"></script>
-<script src="js/hidden.js?v=3.0.10"></script>
-<script src="js/crown.js?v=3.0.10"></script>
-<script src="js/audio.js?v=3.0.10"></script>
-<script src="js/audio2.js?v=3.0.10"></script>
-<script src="js/net.js?v=3.0.10"></script>
-<script src="js/ui.js?v=3.0.10"></script>
-<script src="js/render.js?v=3.0.10"></script>
-<script src="js/render2.js?v=3.0.10"></script>
-<script src="js/render3.js?v=3.0.10"></script>
-<script src="js/render4.js?v=3.0.10"></script>
-<script src="js/render5.js?v=3.0.10"></script>
-<script src="js/render6.js?v=3.0.10"></script>
-<script src="js/render7.js?v=3.0.10"></script>
-<script src="js/render8.js?v=3.0.10"></script>
-<script src="js/render9.js?v=3.0.10"></script>
-<script src="js/render10.js?v=3.0.10"></script>
-<script src="js/render11.js?v=3.0.10"></script>
-<script src="js/render12.js?v=3.0.10"></script>
-<script src="js/render13.js?v=3.0.10"></script>
-<script src="js/render14.js?v=3.0.10"></script>
-<script src="js/render15.js?v=3.0.10"></script>
-<script src="js/render16.js?v=3.0.10"></script>
-<script src="js/render17.js?v=3.0.10"></script>
-<script src="js/render18.js?v=3.0.10"></script>
-<script src="js/render19.js?v=3.0.10"></script>
-<script src="js/render20.js?v=3.0.10"></script>
-<script src="js/render21.js?v=3.0.10"></script>
-<script src="js/render22.js?v=3.0.10"></script>
-<script src="js/render23.js?v=3.0.10"></script><script src="js/render24.js?v=3.0.10"></script>
-<script src="js/render25.js?v=3.0.10"></script><script src="js/render26.js?v=3.0.10"></script><script src="js/render27.js?v=3.0.10"></script>
-<script src="js/render28.js?v=3.0.10"></script>
-<script src="js/render29.js?v=3.0.10"></script>
-<script src="js/render30.js?v=3.0.10"></script><script src="js/render31.js?v=3.0.10"></script><script src="js/render32.js?v=3.0.10"></script>
-<script src="js/render33.js?v=3.0.10"></script>
-<script src="js/render34.js?v=3.0.10"></script>
-<script src="js/render35.js?v=3.0.10"></script>
-<script src="js/render36.js?v=3.0.10"></script>
-<script src="js/render37.js?v=3.0.10"></script>
-<script src="js/render38.js?v=3.0.10"></script>
-<script src="js/render39.js?v=3.0.10"></script>
-<script src="js/render40.js?v=3.0.10"></script>
-<script src="js/render41.js?v=3.0.10"></script>
-<script src="js/render42.js?v=3.0.10"></script>
-<script src="js/render43.js?v=3.0.10"></script>
-<script src="js/render44.js?v=3.0.10"></script>
-<script src="js/render45.js?v=3.0.10"></script>
-<script src="js/render46.js?v=3.0.10"></script>
-<script src="js/render47.js?v=3.0.10"></script>
-<script src="js/hvlib.js?v=3.0.10"></script>
-<script src="js/render48.js?v=3.0.10"></script>
-<script src="js/render49.js?v=3.0.10"></script>
-<script src="js/foeink.js?v=3.0.10"></script>
-<script src="js/render50.js?v=3.0.10"></script>
-<script src="js/render51.js?v=3.0.10"></script>
-<script src="js/render52.js?v=3.0.10"></script>
-<script src="js/render53.js?v=3.0.10"></script>
-<script src="js/render54.js?v=3.0.10"></script>
-<script src="js/render55.js?v=3.0.10"></script>
-<script src="js/render56.js?v=3.0.10"></script>
-<script src="js/render57.js?v=3.0.10"></script>
-<script src="js/render58.js?v=3.0.10"></script>
-<script src="js/render59.js?v=3.0.10"></script>
-<script src="js/render60.js?v=3.0.10"></script>
-<script src="js/render61.js?v=3.0.10"></script>
-<script src="js/render62.js?v=3.0.10"></script>
-<script src="js/render63.js?v=3.0.10"></script>
-<script src="js/render64.js?v=3.0.10"></script>
-<script src="js/render65.js?v=3.0.10"></script>
-<script src="js/render66.js?v=3.0.10"></script>
-<script src="js/render67.js?v=3.0.10"></script>
-<script src="js/render68.js?v=3.0.10"></script>
-<script src="js/render69.js?v=3.0.10"></script>
-<script src="js/render70.js?v=3.0.10"></script>
-<script src="js/render71.js?v=3.0.10"></script>
-<script src="js/render72.js?v=3.0.10"></script>
-<script src="js/render73.js?v=3.0.10"></script>
-<script src="js/render74.js?v=3.0.10"></script>
-<script src="js/render75.js?v=3.0.10"></script>
-<script src="js/render76.js?v=3.0.10"></script>
-<script src="js/render77.js?v=3.0.10"></script>
-<script src="js/render78.js?v=3.0.10"></script>
-<script src="js/lite.js?v=3.0.10"></script>
-<script src="js/hvevents.js?v=3.0.10"></script>
-<script src="js/hvzone.js?v=3.0.10"></script>
-<script src="js/game.js?v=3.0.10"></script>
+<script src="js/icons.js?v=3.1.2"></script>
+<script src="js/data.js?v=3.1.2"></script>
+<script src="js/olympus.js?v=3.1.2"></script>
+<script src="js/bridges.js?v=3.1.2"></script>
+<script src="js/forest.js?v=3.1.2"></script>
+<script src="js/skyisle.js?v=3.1.2"></script>
+<script src="js/sevendays.js?v=3.1.2"></script>
+<script src="js/hidden.js?v=3.1.2"></script>
+<script src="js/crown.js?v=3.1.2"></script>
+<script src="js/collapse.js?v=3.1.2"></script>
+<script src="js/audio.js?v=3.1.2"></script>
+<script src="js/audio2.js?v=3.1.2"></script>
+<script src="js/net.js?v=3.1.2"></script>
+<script src="js/ui.js?v=3.1.2"></script>
+<script src="js/render.js?v=3.1.2"></script>
+<script src="js/render2.js?v=3.1.2"></script>
+<script src="js/render3.js?v=3.1.2"></script>
+<script src="js/render4.js?v=3.1.2"></script>
+<script src="js/render5.js?v=3.1.2"></script>
+<script src="js/render6.js?v=3.1.2"></script>
+<script src="js/render7.js?v=3.1.2"></script>
+<script src="js/render8.js?v=3.1.2"></script>
+<script src="js/render9.js?v=3.1.2"></script>
+<script src="js/render10.js?v=3.1.2"></script>
+<script src="js/render11.js?v=3.1.2"></script>
+<script src="js/render12.js?v=3.1.2"></script>
+<script src="js/render13.js?v=3.1.2"></script>
+<script src="js/render14.js?v=3.1.2"></script>
+<script src="js/render15.js?v=3.1.2"></script>
+<script src="js/render16.js?v=3.1.2"></script>
+<script src="js/render17.js?v=3.1.2"></script>
+<script src="js/render18.js?v=3.1.2"></script>
+<script src="js/render19.js?v=3.1.2"></script>
+<script src="js/render20.js?v=3.1.2"></script>
+<script src="js/render21.js?v=3.1.2"></script>
+<script src="js/render22.js?v=3.1.2"></script>
+<script src="js/render23.js?v=3.1.2"></script><script src="js/render24.js?v=3.1.2"></script>
+<script src="js/render25.js?v=3.1.2"></script><script src="js/render26.js?v=3.1.2"></script><script src="js/render27.js?v=3.1.2"></script>
+<script src="js/render28.js?v=3.1.2"></script>
+<script src="js/render29.js?v=3.1.2"></script>
+<script src="js/render30.js?v=3.1.2"></script><script src="js/render31.js?v=3.1.2"></script><script src="js/render32.js?v=3.1.2"></script>
+<script src="js/render33.js?v=3.1.2"></script>
+<script src="js/render34.js?v=3.1.2"></script>
+<script src="js/render35.js?v=3.1.2"></script>
+<script src="js/render36.js?v=3.1.2"></script>
+<script src="js/render37.js?v=3.1.2"></script>
+<script src="js/render38.js?v=3.1.2"></script>
+<script src="js/render39.js?v=3.1.2"></script>
+<script src="js/render40.js?v=3.1.2"></script>
+<script src="js/render41.js?v=3.1.2"></script>
+<script src="js/render42.js?v=3.1.2"></script>
+<script src="js/render43.js?v=3.1.2"></script>
+<script src="js/render44.js?v=3.1.2"></script>
+<script src="js/render45.js?v=3.1.2"></script>
+<script src="js/render46.js?v=3.1.2"></script>
+<script src="js/render47.js?v=3.1.2"></script>
+<script src="js/hvlib.js?v=3.1.2"></script>
+<script src="js/render48.js?v=3.1.2"></script>
+<script src="js/render49.js?v=3.1.2"></script>
+<script src="js/foeink.js?v=3.1.2"></script>
+<script src="js/render50.js?v=3.1.2"></script>
+<script src="js/render51.js?v=3.1.2"></script>
+<script src="js/render52.js?v=3.1.2"></script>
+<script src="js/render53.js?v=3.1.2"></script>
+<script src="js/render54.js?v=3.1.2"></script>
+<script src="js/render55.js?v=3.1.2"></script>
+<script src="js/render56.js?v=3.1.2"></script>
+<script src="js/render57.js?v=3.1.2"></script>
+<script src="js/render58.js?v=3.1.2"></script>
+<script src="js/render59.js?v=3.1.2"></script>
+<script src="js/render60.js?v=3.1.2"></script>
+<script src="js/render61.js?v=3.1.2"></script>
+<script src="js/render62.js?v=3.1.2"></script>
+<script src="js/render63.js?v=3.1.2"></script>
+<script src="js/render64.js?v=3.1.2"></script>
+<script src="js/render65.js?v=3.1.2"></script>
+<script src="js/render66.js?v=3.1.2"></script>
+<script src="js/render67.js?v=3.1.2"></script>
+<script src="js/render68.js?v=3.1.2"></script>
+<script src="js/render69.js?v=3.1.2"></script>
+<script src="js/render70.js?v=3.1.2"></script>
+<script src="js/render71.js?v=3.1.2"></script>
+<script src="js/render72.js?v=3.1.2"></script>
+<script src="js/render73.js?v=3.1.2"></script>
+<script src="js/render74.js?v=3.1.2"></script>
+<script src="js/render75.js?v=3.1.2"></script>
+<script src="js/render76.js?v=3.1.2"></script>
+<script src="js/render77.js?v=3.1.2"></script>
+<script src="js/render78.js?v=3.1.2"></script>
+<script src="js/render79.js?v=3.1.2"></script>
+<script src="js/render80.js?v=3.1.2"></script>
+<script src="js/lite.js?v=3.1.2"></script>
+<script src="js/hvevents.js?v=3.1.2"></script>
+<script src="js/hvzone.js?v=3.1.2"></script>
+<script src="js/game.js?v=3.1.2"></script>
 </body>
 </html>

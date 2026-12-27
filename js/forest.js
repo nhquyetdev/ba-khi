@@ -71,8 +71,8 @@ const woodWorld = (x, y) => [x + HVN.x + WOOD_AT[0], y + HVN.y + WOOD_AT[1]];   
 const woodNear = (x, y) => { const [lx, ly] = woodXY(x, y); return Math.abs(lx) < 10400 && Math.abs(ly) < 8600; };
 
 /* day or night, and whether every way stands open (once the tree god has fallen in this run, sun and moon share the sky) */
-const woodNight = S => !!(S && S.hv && S.hv.night);
-const woodOpenAll = S => !!(S && S.hv && S.hv.kills && S.hv.kills.h_yggdrasil);
+const woodNight = S => !!FALLEN.on || !!(S && S.hv && S.hv.night);
+const woodOpenAll = S => !!FALLEN.on || !!(S && S.hv && S.hv.kills && S.hv.kills.h_yggdrasil);
 const woodCan = (p, S) => p.when === 'a' || !S || woodOpenAll(S) || (p.when !== 'f' && (p.when === 'm') === woodNight(S));
 const woodSeg = (x, y, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax)*dx + (y - ay)*dy)/(dx*dx + dy*dy || 1))); return Math.hypot(x - ax - dx*t, y - ay - dy*t); };
 function woodClearingAt(lx, ly){ for (const c of WOOD) if (Math.abs(lx - c.x) < c.r*1.2 && Math.abs(ly - c.y) < c.r*1.2 && olyInPoly(c.poly, lx, ly)) return c; return null; }

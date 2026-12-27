@@ -1,6 +1,6 @@
 // GodK Bá Khí v1.0 — data: titles, tiers, bosses, i18n, formulas
 'use strict';
-const GAME_VERSION = '3.0.10';
+const GAME_VERSION = '3.1.2';
 const ASCEND_FROM = 30, ASCEND_K = 0.013, R1_END = 25, R1_HP = 0.96; // v1.11.2: gate 26+ = exactly v2.2 difficulty; only realm 1 (1–25) eased // v1.11: gates 1–200 = original difficulty; Boss Ascension + Transformation only from gate 201
 const FONT = "'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif";
 const SAVE_KEY = 'godk_ba_khi_save_v1';
@@ -1329,7 +1329,9 @@ const HVN = { need: MAX_TITLE + 140,   /* v2.45 Tower floor 140 cleared (was 150
   links: [[1, 2, 2, 1, 0, 4924], [1, 3, 3, 1, 0, 6926], [1, 4, 6, 1, 0, 6000], [2, 4, 4, 1, 0, 6580], [3, 2, 5, 0, 0, 12283], [4, 2, 5, 1, 'h_ophanim', 2680]],   // [zoneA, isleA, zoneB, isleB, boss that must have fallen once, length before v2.39] the bridges between zones
   stair: null, top: null,   /* v2.47 the road and its end: js/sevendays.js */
   conqNeed: 5,
-  wingZones: [3, 5, 4, 2, 6],   // v3.0.1 one level each, in the order you meet them: City 1, Library 2, Olympus 3, Forest 4, Seraphim 5. The five hidden bosses give wings of their own (HVN.wingHid)
+  wingZones: [1, 3, 5, 4, 2],   // v3.1.1 the five areas, in the order you meet them: Threshold 1, City 2, Library 3, Olympus 4, Forest 5. Each main boss: one wing level. The Seraphim gives no wings; the five hidden bosses give their own pair (HVN.wingHid)
+  wingGift: [],   // v3.1.2 areas whose main boss also lets you choose one more pair of wings. Empty = everybody keeps the one pair they chose. Later, e.g. [1] or [1, 3]; old players then get theirs by themselves
+  wingOld: [3, 5, 4, 2, 6],   // the rule before v3.1.1, only so that nobody's wings ever shrink
   wingHid: 'astral',
   feathers: [[1, -7300, 2300], [1, 7320, 1620], [1, 300, -7000], [2, 1500, -300], [2, -1300, -900], [2, 800, 1550], [3, -6660, 860], [3, 6600, -1200], [3, 5700, -5100], [4, -1500, -400], [4, 1350, -2050], [4, 0, 1700], [5, -1330, 1130], [5, 1370, 190], [5, 610, 3760]] };
 
@@ -1461,6 +1463,8 @@ const HOUSE_ROOM = ['town1', 'villa', 'tower1', 'house'];
 // other solid buildings with a door: [deco type, test, half-width, depth, room]
 const HVN_BLD = [['cathedral', () => true, 1300, 620, 'cathedral'], ['hall', () => true, 450, 260, 'barracks'], ['dome', d => (d[3] || 1) >= 1.8, 330, 220, 'library'], ['firsttemple', () => true, 800, 380, 'firsttemple'],
   ['windmill', () => true, 210, 160], ['belltower', () => true, 250, 170], ['treehouse', () => true, 260, 170], ['scales', () => true, 300, 180]];   // v2.22 landmarks: solid, no door
+/* v3.1.0 the other Heaven, the one that fell: same land, broken (js/collapse.js). on: you are in it */
+const FALLEN = { on: 0 };
 const hvnZone = id => HVN.zones[id - 1];
 const hvnPt = (z, dx, dy) => [HVN.x + z.x + dx, HVN.y + z.y + dy];
 const hvnIsleAt = (zid, i) => { const z = hvnZone(zid), [dx, dy] = z.isles[i]; return hvnPt(z, dx, dy); };
@@ -1479,10 +1483,10 @@ const hvnClip = s => { if (s._clip) return s._clip; const [ax, ay] = s.a, [bx, b
 const hvnEntrances = (zid, i) => { if (!HVN._ent) { const E = HVN._ent = {}; for (const s of hvnSegs()) for (const [end, o] of [[s.ea, s.b], [s.eb, s.a]]) if (end) { const [x, y] = hvnIsleAt(end[0], end[1]), r = hvnZone(end[0]).isles[end[1]][2]; (E[end[0] + ':' + end[1]] ||= []).push([Math.atan2(o[1] - y, o[0] - x), Math.asin(Math.min(0.9, (s.w/2 + 34)/r))]); } }
   return HVN._ent[zid + ':' + i] || []; };
 const hvDown = (S, id) => !!(S && S.hv && S.hv.kills && S.hv.kills[id]);   /* has this keeper fallen in this run? */
-const hvnBridgeFixed = S => !!(hvDown(S, 'h_pilgrim') || (typeof window !== 'undefined' && window.GODK_TESTER && (S.hvnBridge || S.hvnDev)));   /* v2.48 mends when the first hidden one has fallen in this run; the switches only count for testers */
+const hvnBridgeFixed = S => !FALLEN.on && !!(hvDown(S, 'h_pilgrim') || (typeof window !== 'undefined' && window.GODK_TESTER && (S.hvnBridge || S.hvnDev)));   /* v2.48 mends when the first hidden one has fallen in this run; the switches only count for testers */
 /* v2.38 a bridge that waits for a boss to fall once; without a save (drawing the camera) it counts as there */
-const hvnCut = (s, S) => !!(s.need && S && !(S.hv && S.hv.ever && S.hv.ever[s.need]));
-const hvnStairOpen = S => ((S.hvnConq || 0) >= HVN.conqNeed && hvDown(S, 'h_seraphim')) || !!(typeof window !== 'undefined' && window.GODK_TESTER && (S.hvnDev || S.hvnTop));
+const hvnCut = (s, S) => !FALLEN.on && !!(s.need && S && !(S.hv && S.hv.ever && S.hv.ever[s.need]));
+const hvnStairOpen = S => !!FALLEN.on || ((S.hvnConq || 0) >= HVN.conqNeed && hvDown(S, 'h_seraphim')) || !!(typeof window !== 'undefined' && window.GODK_TESTER && (S.hvnDev || S.hvnTop));
 // where are you in Heaven? → zone id (1..6, 7 = the stair and the summit), or { link: [a, b] } on a bridge between zones, or 0 if not in Heaven
 function hvnWhere(x, y, S){
   if (y < -150000) return hvnRoomAt(x, y) ? 8 : 0;   // 8 = inside a room
@@ -1530,11 +1534,11 @@ function hvnDoors(){ if (HVN._doors) return HVN._doors; const out = [];
 /* v2.20 while the Cherubim stands, the Holy City is sealed: its bridge from the Threshold, and the back way from the Library. Once per run.
    A wall stops you only when you cross it going toward the City, so you can always walk back. */
 const HVN_BARS = [{ from: [1, 3], to: [3, 1], at: 1570 }, { from: [5, 0], to: [3, 2], at: 770 }];
-const hvnGuardUp = S => !(S.hv && S.hv.kills && S.hv.kills.h_cherub);
+const hvnGuardUp = S => !FALLEN.on && !(S.hv && S.hv.kills && S.hv.kills.h_cherub);
 function hvnBarLine(i = 0){ const b = HVN_BARS[i], [ax, ay] = hvnIsleAt(b.from[0], b.from[1]), [bx, by] = hvnIsleAt(b.to[0], b.to[1]), L = Math.hypot(bx - ax, by - ay), ux = (bx - ax)/L, uy = (by - ay)/L, at = b.at || L*b.frac; return { ax, ay, ux, uy, at, x: ax + ux*at, y: ay + uy*at }; }
 /* a bar stands: the first two while the Cherubim stands this run; v2.42 the others until their boss has ever fallen */
-const hvnBarUp = (b, S) => b.key ? !(S.hv && (b.run ? S.hv.kills : S.hv.ever) && (b.run ? S.hv.kills : S.hv.ever)[b.key]) : hvnGuardUp(S);
-function hvnBarred(S, x0, y0, x1, y1){
+const hvnBarUp = (b, S) => FALLEN.on ? false : b.key ? !(S.hv && (b.run ? S.hv.kills : S.hv.ever) && (b.run ? S.hv.kills : S.hv.ever)[b.key]) : hvnGuardUp(S);
+function hvnBarred(S, x0, y0, x1, y1){ if (FALLEN.on) return false;
   for (let i = 0; i < HVN_BARS.length; i++) { const b = HVN_BARS[i]; if (!hvnBarUp(b, S)) continue; const B = hvnBarLine(i), along = (x, y) => (x - B.ax)*B.ux + (y - B.ay)*B.uy, a0 = along(x0, y0), a1 = along(x1, y1);
     if (Math.abs((y1 - B.ay)*B.ux - (x1 - B.ax)*B.uy) >= 420 || Math.abs(a1 - B.at) >= (b.key ? 700 : 400)) continue;
     if (b.key) { const d0 = Math.abs(a0 - B.at), d1 = Math.abs(a1 - B.at); if ((d1 < 270 + 190*Math.abs(B.ux) && d1 < d0 - 0.01) || (a0 - B.at)*(a1 - B.at) < 0) return b; }   /* v2.42 the two new ones are big: they stop you short of them, from either side */
@@ -1761,5 +1765,5 @@ Object.assign(I18N.en, { libPushed: 'Not strong enough. The path throws you back
 Object.assign(I18N.vi, { libPushed: 'Chưa đủ mạnh. Con đường đẩy bạn trở lại.' });
 Object.assign(I18N.en, { hvLeaveT: 'Return below?', hvLeaveP: 'Leaving now counts as a defeat.', hvLeaveNo: 'Stay', hvLeaveYes: 'Return' });
 Object.assign(I18N.vi, { hvLeaveT: 'Trở về trần gian?', hvLeaveP: 'Rời đi lúc này tính là thua.', hvLeaveNo: 'Ở lại', hvLeaveYes: 'Trở về' });
-Object.assign(I18N.en, { wingUp: 'Your wings grow!', wingNext: 'Next: conquer a region', wingLast: 'Last form: ✦ hidden' });
-Object.assign(I18N.vi, { wingUp: 'Đôi cánh lớn thêm!', wingNext: 'Tiếp: chinh phục một khu', wingLast: 'Dạng cuối: ✦ ẩn' });
+Object.assign(I18N.en, { wingUp: 'Your wings grow!', wingNext: 'Next: beat the main boss of an area', wingMore: 'Another pair of wings waits in your Wardrobe', wingChoose: 'Choose your wings', wingGot2: 'Wings: {n}', wingLast: 'Last form: ✦ hidden' });
+Object.assign(I18N.vi, { wingUp: 'Đôi cánh lớn thêm!', wingNext: 'Tiếp: hạ boss chính của một khu', wingMore: 'Một đôi cánh nữa đang chờ trong Tủ Đồ', wingChoose: 'Chọn đôi cánh', wingGot2: 'Cánh: {n}', wingLast: 'Dạng cuối: ✦ ẩn' });

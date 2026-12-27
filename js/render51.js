@@ -340,7 +340,7 @@
   L.frame = (lx, ly) => { const s = t => { t = Math.max(0, Math.min(1, t)); return t*t*(3 - 2*t); }; return s((4900 - ly)/1100)*s((2700 - Math.abs(lx))/800)*(ly > -200 ? 1 : 0); };
   L.back = (ctx, w2s, z, cam, time, open) => {   /* everything under your feet, in one go */
     used = time; const [ox, oy] = hvnPt(hvnZone(5), 0, 0), [sx, sy] = w2s(ox, oy), S = R.SQ, W = ctx.canvas.width, Hh = ctx.canvas.height;
-    const air = (x, y, w, v, a, sp) => { const drift = Math.sin(time*0.05*sp + x)*180, [px, py] = w2s(ox + x + drift, oy + y); cloud(ctx, px, py, w*z, v, a); };
+    const air = (x, y, w, v, a, sp) => { const drift = Math.sin(time*0.05*sp + x)*180, [px, py] = w2s(ox + x + drift, oy + y); if (FALLEN.on) R.fallen.puffAt(ctx, px, py, w*z*0.62, v, a); else cloud(ctx, px, py, w*z, v, a); };
     // cloud far below
     for (let i = 0; i < 26; i++) air(-3600 + H(i, 1, 400)*7200, -500 + H(i, 2, 400)*5600, 1500 + H(i, 3, 400)*1300, i, 0.55, 0.6 + H(i, 4, 400));
     // the building behind everything

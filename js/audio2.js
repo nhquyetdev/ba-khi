@@ -58,6 +58,9 @@ const HvSound = (() => {
                melody: bars('12 . . . 16 . . . | 17 . . . . . 14 . | 16 . . . 19 . . . | 18 . . . . . . . | 19 . . . 16 . . . | 21 . . . . . 17 . | 16 . . . 14 . . . | 14 . . . . . . .') },
     summit:  { bpm: 60, root: 50, chords: [[0,3,7], [-4,0,3], [-2,2,5], [-5,-1,2]], pad: ['choir', 0.036], organ: 0.038, mel: ['brass', 0.05], bass: 0.14, timp: [0,6], bellEvery: 4,
                melody: bars('12 . . . . . . . | 15 . . . 12 . . . | 17 . . . . . 14 . | 13 . . . . . . . | 19 . . . . . . . | 20 . . . 15 . . . | 17 . . . 14 . . . | 19 . . . . . . .') },
+    /* v3.1.0 the first song of Heaven, slow and in a minor key, with one voice left */
+    fallen:  { bpm: 48, root: 53, chords: [[0,3,7], [-4,0,3], [-7,-4,0], [-5,-2,2]], arp: ['harp', [0,_,_,_,_,2,_,_], 0.022], pad: ['choir', 0.024], mel: ['cello', 0.06], bass: 0.12, timp: [0], timpBars: 4, bellEvery: 8,
+               melody: bars('12 . . . . . 10 . | 14 . . . . . . . | 12 . . . 8 . . . | 10 . . . . . . . | . . . . . . . . | 15 . . . . . 14 . | 12 . . . 8 . . . | 7 . . . . . . .') },
     fight:   { bpm: 112, root: 50, chords: [[0,3,7], [0,3,7], [-4,0,3], [-2,2,5]], ost: [0,0,1,0,2,0,1,0], pad: ['choir', 0.026], mel: ['brass', 0.055], bass: 0.13, timp: [0,3,6],
                melody: bars('12 . . . 15 . 14 . | 12 . . . . . . . | 17 . . . 15 . 12 . | 14 . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . . | . . . . . . . .') },
     room:    { bpm: 60, root: 62, chords: [[0,4,7], [7,11,14], [9,12,16], [5,9,12]], arp: ['celesta', [0,_,1,_,2,_,1,_], 0.028], mel: ['celesta', 0.03], bass: 0.05,
@@ -89,7 +92,7 @@ const HvSound = (() => {
   }
 
   // ---------- ambience ----------
-  const AREA = { hub: { wind: 0.1 }, city: { wind: 0.07, bird: 6 }, garden: { wind: 0.05, bird: 1.8 }, ruin: { wind: 0.17, rumble: 0.07, ember: 0.5, thunder: 18 }, library: { wind: 0.025, hum: 0.05, page: 6, chime: 7 }, gate: { wind: 0.09, chime: 6, shimmer: 0.02 }, summit: { wind: 0.2, rumble: 0.09, shimmer: 0.026, chime: 8 }, room: { wind: 0, fire: 0.16 } };
+  const AREA = { fallen: { wind: 0.22, rumble: 0.1, ember: 0.6, thunder: 16 }, hub: { wind: 0.1 }, city: { wind: 0.07, bird: 6 }, garden: { wind: 0.05, bird: 1.8 }, ruin: { wind: 0.17, rumble: 0.07, ember: 0.5, thunder: 18 }, library: { wind: 0.025, hum: 0.05, page: 6, chime: 7 }, gate: { wind: 0.09, chime: 6, shimmer: 0.02 }, summit: { wind: 0.2, rumble: 0.09, shimmer: 0.026, chime: 8 }, room: { wind: 0, fire: 0.16 } };
   let S = null, gust = 1, ev = {};
   function loops(){ const mk = (type, f, q) => { const s = ac.createBufferSource(); s.buffer = nb; s.loop = true; const fl = filt(type, f, q), g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(amb); s.start(0, Math.random()); return { fl, g }; };
     const tones = list => { const g = ac.createGain(); g.gain.value = 0; g.connect(amb); for (const [f, v] of list) { const o = ac.createOscillator(), x = ac.createGain(); o.frequency.value = f; x.gain.value = v; o.connect(x); x.connect(g); o.start(); } return g; };
@@ -166,6 +169,9 @@ const HvSound = (() => {
       for (const [n, det] of [[36, -10], [42, 8], [48, -5], [54, 11]]) osc('sawtooth', n2f(n), t + 1.3, { a: 0.9, h: 2, r: 3, v: 0.026, det, lp: 700, vib: 9, out: FR() });
       for (const [at, f, r] of [[2.0, 240, 0.9], [3.3, 150, 1.4], [4.4, 100, 1.8]]) noise(t + at, { type: 'lowpass', f, a: 0.02, r, v: 0.2, out: FR() });
       osc('sine', n2f(97), t + 3.2, { a: 1.4, h: 0.8, r: 2.4, v: 0.012, vib: 6, out: FR() }); bell(t + 5, n2f(30), 0.16); },
+    /* v3.0.12 the goddess: fine cracks running through porcelain; then it breaks, and what is under it breathes out */
+    maskCrack: t => { for (let i = 0; i < 9; i++) { const at = t + i*0.075 + Math.random()*0.04; noise(at, { type: 'highpass', f: 3000 + i*260, a: 0.001, r: 0.03, v: 0.05 + i*0.007, out: FR() }); osc('triangle', rnd(1700, 3300), at, { r: 0.05, v: 0.03, out: FR() }); } osc('sine', n2f(81), t, { a: 0.6, r: 0.4, v: 0.022, vib: 9, out: FR() }); },
+    maskBreak: t => { noise(t, { type: 'highpass', f: 2600, a: 0.001, r: 0.42, v: 0.2, out: FR() }); for (let i = 0; i < 16; i++) { const at = t + i*0.04 + Math.random()*0.05; ping(rnd(1500, 4600), at, 0.05*(1 - i/20), 0.5); } boom(t, 0.42); osc('sawtooth', 58, t + 0.1, { a: 0.5, h: 0.5, r: 1.8, v: 0.075, slide: 0.7, lp: 520, out: FR() }); for (const [n, det] of [[45, -8], [51, 7], [57, -5]]) osc('sawtooth', n2f(n), t + 0.35, { a: 0.7, h: 0.5, r: 2, v: 0.02, det, lp: 900, vib: 8, out: FR() }); noise(t + 0.3, { f: 240, q: 2, a: 0.8, r: 1.3, v: 0.12, out: FR() }); },
     chains: t => { for (let i = 0; i < 10; i++) { const at = t + i*0.038 + Math.random()*0.02; noise(at, { type: 'highpass', f: 3600, r: 0.035, v: 0.12, out: FR() }); osc('square', rnd(1500, 3400), at, { r: 0.07, v: 0.028, out: FR() }); }
       osc('sine', 82, t + 0.3, { r: 0.8, v: 0.24, slide: 0.55, out: FR() }); ping(n2f(75), t + 0.32, 0.04, 1.2); ping(n2f(81), t + 0.32, 0.03, 1.2); },
     heal: t => chordFx([72, 79, 84], t, 0.07, (f, at) => osc('sine', f, at, { a: 0.05, r: 0.5, v: 0.045, slide: 1.02, out: FR() })),
