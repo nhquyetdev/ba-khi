@@ -1,6 +1,6 @@
 // GodK Bá Khí v1.0 — data: titles, tiers, bosses, i18n, formulas
 'use strict';
-const GAME_VERSION = '3.1.2';
+const GAME_VERSION = '3.1.3';
 const ASCEND_FROM = 30, ASCEND_K = 0.013, R1_END = 25, R1_HP = 0.96; // v1.11.2: gate 26+ = exactly v2.2 difficulty; only realm 1 (1–25) eased // v1.11: gates 1–200 = original difficulty; Boss Ascension + Transformation only from gate 201
 const FONT = "'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif";
 const SAVE_KEY = 'godk_ba_khi_save_v1';
@@ -1330,6 +1330,7 @@ const HVN = { need: MAX_TITLE + 140,   /* v2.45 Tower floor 140 cleared (was 150
   stair: null, top: null,   /* v2.47 the road and its end: js/sevendays.js */
   conqNeed: 5,
   wingZones: [1, 3, 5, 4, 2],   // v3.1.1 the five areas, in the order you meet them: Threshold 1, City 2, Library 3, Olympus 4, Forest 5. Each main boss: one wing level. The Seraphim gives no wings; the five hidden bosses give their own pair (HVN.wingHid)
+  wingBuff: 0.05,   // v3.1.3 HP, ATK and DEF per wing level (level 5 = +25%), everywhere but PvP. May go up later, never down
   wingGift: [],   // v3.1.2 areas whose main boss also lets you choose one more pair of wings. Empty = everybody keeps the one pair they chose. Later, e.g. [1] or [1, 3]; old players then get theirs by themselves
   wingOld: [3, 5, 4, 2, 6],   // the rule before v3.1.1, only so that nobody's wings ever shrink
   wingHid: 'astral',
@@ -1765,5 +1766,5 @@ Object.assign(I18N.en, { libPushed: 'Not strong enough. The path throws you back
 Object.assign(I18N.vi, { libPushed: 'Chưa đủ mạnh. Con đường đẩy bạn trở lại.' });
 Object.assign(I18N.en, { hvLeaveT: 'Return below?', hvLeaveP: 'Leaving now counts as a defeat.', hvLeaveNo: 'Stay', hvLeaveYes: 'Return' });
 Object.assign(I18N.vi, { hvLeaveT: 'Trở về trần gian?', hvLeaveP: 'Rời đi lúc này tính là thua.', hvLeaveNo: 'Ở lại', hvLeaveYes: 'Trở về' });
-Object.assign(I18N.en, { wingUp: 'Your wings grow!', wingNext: 'Next: beat the main boss of an area', wingMore: 'Another pair of wings waits in your Wardrobe', wingChoose: 'Choose your wings', wingGot2: 'Wings: {n}', wingLast: 'Last form: ✦ hidden' });
-Object.assign(I18N.vi, { wingUp: 'Đôi cánh lớn thêm!', wingNext: 'Tiếp: hạ boss chính của một khu', wingMore: 'Một đôi cánh nữa đang chờ trong Tủ Đồ', wingChoose: 'Chọn đôi cánh', wingGot2: 'Cánh: {n}', wingLast: 'Dạng cuối: ✦ ẩn' });
+Object.assign(I18N.en, { wingUp: 'Your wings grow!', wingNext: 'Next: beat the main boss of an area', wingMore: 'Another pair of wings waits in your Wardrobe', wingChoose: 'Choose your wings', wingSwap: 'Change wings · once', wingSwapD: 'You can do this only once.', wingBuff: '+{p}% {s} (not in PvP)', wingGot2: 'Wings: {n}', wingLast: 'Last form: ✦ hidden' });
+Object.assign(I18N.vi, { wingUp: 'Đôi cánh lớn thêm!', wingNext: 'Tiếp: hạ boss chính của một khu', wingMore: 'Một đôi cánh nữa đang chờ trong Tủ Đồ', wingChoose: 'Chọn đôi cánh', wingSwap: 'Đổi cánh · 1 lần', wingSwapD: 'Chỉ đổi được một lần.', wingBuff: '+{p}% {s} (trừ PvP)', wingGot2: 'Cánh: {n}', wingLast: 'Dạng cuối: ✦ ẩn' });

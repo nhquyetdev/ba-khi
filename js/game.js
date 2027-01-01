@@ -28,9 +28,9 @@
   function slowWatch(ms){ if (S.slowTip || R.lite || scene === 'lobby' || ms > 3000) { slT = slN = slBad = slRow = 0; return; }
     slT += ms; slN++; if (ms > 40) slBad++; if (slT >= 3000) { slRow = slBad > slN*0.6 ? slRow + 1 : 0; slT = slN = slBad = 0; }
     if (slRow >= (DPR > 1.01 ? 10 : 4) && scene === 'world' && !fly && $('modal').style.display !== 'flex') { S.slowTip = 1; save(); toast(T('slowTip'), 10000); } }   /* under 25 fps for 12 s: autoSharp gets its chance first */
-  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); conq2421(); if (S.wingHQ) hidWing(0); wing312(); }
-  /* v3.1.2 the wing picker used to be lost for good when it was closed, and the save cannot tell who that happened to: whoever only has the Demon pair may choose once more. It takes the Demon pair's place (t), it is not a second pair */
-  function wing312(){ if (S.mig312) return; S.mig312 = 1; delete S.mig311; const W = S.wing; if (!W) return; delete W.x; const g = (W.got || [W.k]).filter(k => WING_BASIC.includes(k)); if (g.length < 2 && (!g.length || g[0] === 'demon')) W.t = 1; }
+  function load(){ try { const o = migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); S = Object.assign(DEF(), o || {}); } catch(e) { S = DEF(); } towerReset251(); refund27(); cyc2103(); reb2105(); xeno2108(); conq2421(); if (S.wingHQ) hidWing(0); wing313(); }
+  /* v3.1.3 everyone who already has wings may trade their pair once (sw). A first choice still open (t) stays that one choice; an unused trade never adds up */
+  function wing313(){ if (S.mig313) return; S.mig313 = 1; delete S.mig311; delete S.mig312; const W = S.wing; if (!W) return; delete W.x; if (!W.t) W.sw = 1; }
   /* v2.42.1 a zone boss felled before it counted still conquers its zone */
   function conq2421(){ const e = (S.hv && S.hv.ever) || {}; for (const id in e) { const D = HV_BOSS[id], z = D && (D.final || D.conq); if (z && !(S.hvnZC || {})[z]) { S.hvnZC = S.hvnZC || {}; S.hvnZC[z] = 1; S.hvnConq = Object.keys(S.hvnZC).filter(z => z !== '6').length; /* v2.44 the hidden one never counts for the stair */ } } }
   function xeno2108(){ const X = S.xeno; if (!X) return; if (X.lv > XENO_LV_MAX) { S.comp = S.comp || {}; S.comp.xeno2108 = X.lv; X.lv = XENO_LV_MAX; S.xenoCapMsg = 1; } if (X.lv >= XENO_LV_MAX) X.xp = 0;
@@ -131,7 +131,8 @@
   function zoneTitle(name, top, small){ const el = $('zoneCard'); el.querySelector('.zTop').textContent = top || ''; el.querySelector('.zName').textContent = name; el.classList.toggle('small', !!small); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
   function titleCss(t){ const A = R.auraStyle(t); return A.rainbow ? 'rainbow' : ''; }
   function titleColor(t){ const A = R.auraStyle(t); if (A.void) return `hsl(${A.oh},100%,72%)`; return `hsl(${A.h},${Math.max(40, A.s)}%,${Math.min(80, Math.max(60, A.l))}%)`; }
-  const myStats = () => { const s = F.stats(S.L, S.t, S.E, S.marks, S.shards, sanctBonus(S)), g = gearMult(S), x = xenoMult(S); // v2.1: Xeno levels; gear hook (off)
+  const wingMult = () => S.wing ? 1 + HVN.wingBuff*wingLevel() : 1;   /* v3.1.3 the wings carry you: by level, never by how many pairs you own. Not in PvP (snap) */
+  const myStats = bare => { const s = F.stats(S.L, S.t, S.E, S.marks, S.shards, sanctBonus(S)), g = gearMult(S), x = xenoMult(S)*(bare === 1 ? 1 : wingMult()); // v2.1: Xeno levels; gear hook (off)
     return { hp: s.hp*g.hp*x, atk: s.atk*g.atk*x, def: s.def*g.def*x, crit: Math.min(0.95, s.crit + g.crit + xenoCrit(S)) }; };
   const buffOn = () => Net.now() < (S.buffUntil || 0); /* v2.12.2: every gameplay clock (events, buffs, cooldowns, daily gift) uses the server-corrected Net.now() — changing the device clock no longer skips cooldowns or summons events */
   const capped = () => S.L >= F.levelCap(S.t);
@@ -299,6 +300,7 @@
       <tr><td>${T('level')}</td><td>${S.L} / ${F.levelCap(S.t)}</td></tr>
       <tr><td>❤ ${T('hp')}</td><td>${fmt(st.hp)}</td></tr><tr><td>🔥 ${T('atk')}</td><td>${fmt(st.atk)}</td></tr>
       <tr><td>🛡 ${T('def')}</td><td>${fmt(st.def)}</td></tr><tr><td>✴ ${T('crit')}</td><td>${(st.crit*100).toFixed(1)}%</td></tr><tr><td>👟 ${T('speed')}</td><td>${Math.round(F.speed(S.t))}</td></tr>
+      ${wingMult() > 1 ? `<tr><td>${T('tabWing')}</td><td>+${Math.round((wingMult() - 1)*100)}%</td></tr>` : ''}
       ${S.R ? `<tr><td>✦ ${T('rebirths')}</td><td>${fmtR(S.R)}</td></tr><tr><td>💠 ${T('essence')}</td><td>${S.E}</td></tr><tr><td>💠 ${T('essBonus')}</td><td>×${F.essMult(S.E).toFixed(2)}</td></tr>` : ''}
       <tr><td>📈 ${T('xpBonus')}</td><td>×${((1 + Math.min(S.R, REBIRTH_SOFT))*(1 + 0.05*S.stelae.length)*(1 + 0.01*(S.marks||0))).toFixed(2)}</td></tr>
       ${S.stelae.length ? `<tr><td>🗿 ${T('stelae')}</td><td>${S.stelae.length} / ${STELAE.length}</td></tr>` : ''}
@@ -430,17 +432,17 @@
     if (wTab === 'wing' && !S.wing) wTab = 'skin';
     if (wTab === 'atk' || wTab === 'wpn') { if (crowned(S)) { openCrown(); return; } wTab = 'skin'; }
     if (wTab === 'wing') { const g = S.wing.got || [S.wing.k]; /* v2.13 */
-      const lv = wingLevel(), one = R.WING_ONE[S.wing.k], pips = one ? '✦' : [1, 2, 3, 4, 5].map(i => i <= lv ? '◆' : '◇').join(' '), next = one || lv >= 5 ? '' : T('wingNext');
-      modal(`<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="300" height="244"></canvas><div style="text-align:center;color:#ffe9a0;letter-spacing:3px">${pips}</div>${next ? `<p class="muted" style="text-align:center;margin:2px 0 6px">${next}</p>` : ''}<div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}">${T(COS[k][2])}</button>`).join('')}<button data-wt="wing" class="on">${T('tabWing')}</button>${crownTabs()}</div>
+      const lv = wingLevel(), one = R.WING_ONE[S.wing.k], pips = one ? '✦' : [1, 2, 3, 4, 5].map(i => i <= lv ? '◆' : '◇').join(' '), next = lv >= 5 ? '' : T('wingNext'); if (S.wing.sw && !S.wing.sn) { S.wing.sn = 1; save(); wingDot(); }
+      modal(`<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="300" height="244"></canvas><div style="text-align:center;color:#ffe9a0;letter-spacing:3px">${pips}</div>${lv ? `<p style="text-align:center;margin:2px 0;color:#bfe8c8">${wingBuffTxt()}</p>` : ''}${next ? `<p class="muted" style="text-align:center;margin:2px 0 6px">${next}</p>` : ''}<div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}">${T(COS[k][2])}</button>`).join('')}<button data-wt="wing" class="on">${T('tabWing')}</button>${crownTabs()}</div>
         <div class="wGrid">${g.map(k => `<button class="wItem${S.wing.k === k ? ' on' : ''}" data-wk="${k}"><b>${esc((WING_NAMES[k] || {})[S.lang] || k)}</b><small>${S.wing.k === k ? '✔ ' + T('equipped') : T('equip')}</small></button>`).join('')}</div>
-        <div class="row">${wingOwed() ? `<button class="btn gold" id="wingNew">🪽 ${T('wingChoose')}${wingOwed() > 1 ? ' ×' + wingOwed() : ''}</button>` : ''}<button class="btn" id="tgWing">🪽 ${T('wingShow')}: ${S.wing.on === 0 ? T('dOff') : T('dOn')}</button><button class="btn" data-close>${T('close')}</button></div>`);
+        <div class="row">${wingOwed() || S.wing.sw ? `<button class="btn gold" id="wingNew">🪽 ${wingOwed() ? T('wingChoose') + (wingOwed() > 1 ? ' ×' + wingOwed() : '') : T('wingSwap')}</button>` : ''}<button class="btn" id="tgWing">🪽 ${T('wingShow')}: ${S.wing.on === 0 ? T('dOff') : T('dOn')}</button><button class="btn" data-close>${T('close')}</button></div>`);
       previewChar(S.t, S.sk, S.as); document.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { wTab = b.dataset.wt; openWardrobe(); });
       document.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => { S.wing.k = b.dataset.wk; save(); Net.sendMe(meNet(), true); openWardrobe(); });
       if ($('wingNew')) $('wingNew').onclick = openWingPick;
       $('tgWing').onclick = () => { S.wing.on = S.wing.on === 0 ? 1 : 0; save(); Net.sendMe(meNet(), true); openWardrobe(); }; return; }
     const [list, key] = COS[wTab];
     let h = `<h2>🎭 ${T('wardrobe')}</h2><canvas id="prevCv" width="${S.wing ? 300 : 220}" height="${S.wing ? 244 : 210}"></canvas>
-      <div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}" class="${k === wTab ? 'on' : ''}">${T(COS[k][2])}</button>`).join('')}${S.wing ? `<button data-wt="wing" class="${wingOwed() ? 'hasNew' : ''}">${T('tabWing')}</button>` : ''}${crownTabs()}</div><div class="wGrid">`;
+      <div class="tabs wtabs">${Object.keys(COS).map(k => `<button data-wt="${k}" class="${k === wTab ? 'on' : ''}">${T(COS[k][2])}</button>`).join('')}${S.wing ? `<button data-wt="wing" class="${wingNews() ? 'hasNew' : ''}">${T('tabWing')}</button>` : ''}${crownTabs()}</div><div class="wGrid">`;
     for (const it of list) { const ok = reqMet(S, it.req), on = S[key] === it.id; const [c, v] = reqProgress(S, it.req); if (it.secret && !ok) continue; // v2.10.10 secrets stay invisible
       // v1.7 no spoilers: title-locked items beyond your current realm and the final-boss reward show as ???
       const k0 = it.req[0], hide = !ok && (k0 === 'finalWins' || (k0 === 'best' && tierOf(it.req[1]) > tierOf(S.best)));
@@ -455,7 +457,8 @@
     document.querySelectorAll('.wItem:not([disabled])').forEach(b => b.onclick = () => { S[key] = b.dataset.id; save(); Net.sendMe(meNet(), true); pushLB(); openWardrobe(); });
   }
   $('btnWardrobe').onclick = openWardrobe;
-  function wingDot(){ $('btnWardrobe').classList.toggle('hasNew', wingOwed() > 0); }   /* v3.1.1 a pair of wings is waiting */
+  const wingNews = () => wingOwed() > 0 || !!(S.wing && S.wing.sw && !S.wing.sn), wingBuffTxt = () => T('wingBuff').replace('{p}', Math.round(HVN.wingBuff*wingLevel()*100)).replace('{s}', [T('hp'), T('atk'), T('def')].join(' · '));
+  function wingDot(){ $('btnWardrobe').classList.toggle('hasNew', wingNews()); }   /* v3.1.1 a pair of wings is waiting · v3.1.3 or a trade nobody has looked at yet */
   // ---------------- v1.8 Bestiary ----------------
   const WHERE = { hall: 'hellName', hmob: 'hellName', hg: 'whereHG', sanct: 'whereSanct', gate: 'whereGate', tower: 'whereTower', rift: 'whereRift', roam: 'whereRoam', echo: 'whereEcho', exile: 'whereExile', mirror: 'whereMirror', final: 'whereFinal' };
   function drawBossThumb(c, B, t){ const x = c.getContext('2d'), W_ = c.width, H_ = c.height; x.fillStyle = '#0a0710'; x.fillRect(0, 0, W_, H_);
@@ -1095,7 +1098,7 @@
   }
   const duelLook = p => ({ wg: R.WING_KINDS.includes(p.wg) ? p.wg : '', wl: Math.min(5, p.wl | 0), wp: R.WPN_ART[p.wp] ? p.wp : '', ak: R.atkFx[p.ak] ? p.ak : 'bolt', hn: p.hn | 0, tl: p.tl ? 1 : 0 }); /* v2.17.1 wings, horns and tail go into a duel too */
   function startPvP(d, myRole){
-    const a = d.sa, b = d.sb;
+    let a = d.sa, b = d.sb; if (a.ff && b.ff && d.seed % 2) { [a, b] = [b, a]; myRole = myRole === 'a' ? 'b' : 'a'; }   /* v3.1.3 the left side strikes first and that decides equal duels, so the shared seed picks who stands there (ff: both games know this rule) */
     fight = { kind: 'pvp', rng: mulberry(d.seed), myRole, did: d.id,
       L: { name: a.n, t: a.t, st: a, hp: a.hp, fx: {}, hurt: 0, atk: 0, sk: a.sk, as: a.as, ...duelLook(a), pas: a.pas || [], prank: a.prank || {}, shards: a.shards || 0 },
       Rt: { name: b.n, t: b.t, st: b, hp: b.hp, fx: {}, hurt: 0, atk: 0, sk: b.sk, as: b.as, ...duelLook(b), pas: b.pas || [], prank: b.prank || {}, shards: b.shards || 0 },
@@ -1329,7 +1332,7 @@
         if (f.kind === 'hvmob') hvXp(hvKillXp(f.hv.el, f.hvElite ? 'elite' : 'mob')*xm, xt);
         else { const D = HV_BOSS[f.hvId]; H.kills[f.hvId] = 1; bye[f.hvId] = time + 0.5; hvXp((D.xp ? D.lv*D.lv*D.xp : hvKillXp(D.lv, D.final || D.end ? 'final' : D.gate ? 'gate' : 'side'))*xm, xt); const first = !H.ever[f.hvId]; H.ever[f.hvId] = 1;
           if (!S.wingHQ && HV_HIDDEN.every(id => H.kills[id])) { S.wingHQ = 1; hidWing(); setTimeout(() => { sfx.title(); flash('#ffffff', 1); bigBanner('🪽', T('wingLast'), '#ffe9a0'); }, 9000); Net.sendMe(meNet(), true); }   /* v2.44 all five hidden ones in one run */
-          if (first) { sfx.title(); flash('#fff4c8', 0.9); } if (first && f.hvId === 'h_commander') setTimeout(() => toast('✦ ' + T('hvBoNew'), 6000), 3500); if (D.end && (first || !S.hvnFall)) { S.hvnFall = 1; S.akx = CROWN.atk[1]; S.wpn = CROWN.wpn[0]; H.fallP = 1; whisperEnd = performance.now() + 25000; setTimeout(() => bigBanner('✦', T('hvClear'), '#ffffff'), 1500); setTimeout(fallStart, 5200); }   /* v3.0 */ if (HV_STIR[f.hvId]) hvWhisperIn(D.final ? 12400 : 4200, HV_STIR[f.hvId], true);   /* v2.48 where the next one stirs */ const zc = D.final || D.conq; if (zc && first) { S.hvnZC = S.hvnZC || {}; if (!S.hvnZC[zc]) { const wl0 = wingLevel(); S.hvnZC[zc] = 1; S.hvnConq = Object.keys(S.hvnZC).filter(z => z !== '6').length; /* v2.44 the hidden one never counts for the stair */ setTimeout(() => bigBanner('✦', T('hvConqZ').replace('{z}', T('hz' + zc)), '#ffe9a0'), 1500); if (wingLevel() > wl0) { setTimeout(() => bigBanner('🪽', T('wingUp'), '#ffe9a0'), 4200); Net.sendMe(meNet(), true); } if (HVN.wingGift.includes(zc) && wingOwed()) setTimeout(() => { wingDot(); toast('🪽 ' + T('wingMore'), 6000); }, 11000); } } } }
+          if (first) { sfx.title(); flash('#fff4c8', 0.9); } if (first && f.hvId === 'h_commander') setTimeout(() => toast('✦ ' + T('hvBoNew'), 6000), 3500); if (D.end && (first || !S.hvnFall)) { S.hvnFall = 1; S.akx = CROWN.atk[1]; S.wpn = CROWN.wpn[0]; H.fallP = 1; whisperEnd = performance.now() + 25000; setTimeout(() => bigBanner('✦', T('hvClear'), '#ffffff'), 1500); setTimeout(fallStart, 5200); }   /* v3.0 */ if (HV_STIR[f.hvId]) hvWhisperIn(D.final ? 12400 : 4200, HV_STIR[f.hvId], true);   /* v2.48 where the next one stirs */ const zc = D.final || D.conq; if (zc && first) { S.hvnZC = S.hvnZC || {}; if (!S.hvnZC[zc]) { const wl0 = wingLevel(); S.hvnZC[zc] = 1; S.hvnConq = Object.keys(S.hvnZC).filter(z => z !== '6').length; /* v2.44 the hidden one never counts for the stair */ setTimeout(() => bigBanner('✦', T('hvConqZ').replace('{z}', T('hz' + zc)), '#ffe9a0'), 1500); if (wingLevel() > wl0) { setTimeout(() => { bigBanner('🪽', T('wingUp'), '#ffe9a0'); toast('🪽 ' + wingBuffTxt(), 5000); }, 4200); Net.sendMe(meNet(), true); } if (HVN.wingGift.includes(zc) && wingOwed()) setTimeout(() => { wingDot(); toast('🪽 ' + T('wingMore'), 6000); }, 11000); } } } }
       else { if (f.ze && f.ze.k === 'safe') toast('✦ ' + T('zevSaved'), 3500); else hvLost(f.kind === 'hvboss' || f.hvElite);
         flash('#600', 0.5); if (!f.practice) pathThrow(); }
       if (H.m <= 0) { H.m = 0; setTimeout(hvEndRun, 600); } save(); }
@@ -1356,7 +1359,7 @@
 
   // PvP protocol (v1.3: server time, persistent request card, queue while busy, 60s cooldown after refusal)
   const duels = {}; let pendingOut = null; const inbox = {}; let pendingStart = null;
-  function snap(){ const s = myStats(); return { n: S.name, t: S.t, hp: s.hp, atk: s.atk, def: s.def, crit: s.crit, sk: S.sk, as: S.as, wg: wingK() || '', wl: wingLevel(), wp: wpnOf(S), ak: akxOf(S), hn: hornLv(), tl: tailOn() ? 1 : 0, pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 }; }
+  function snap(){ const s = myStats(1); return { ff: 1, n: S.name, t: S.t, hp: s.hp, atk: s.atk, def: s.def, crit: s.crit, sk: S.sk, as: S.as, wg: wingK() || '', wl: wingLevel(), wp: wpnOf(S), ak: akxOf(S), hn: hornLv(), tl: tailOn() ? 1 : 0, pas: activePassives(S), prank: passiveRanks(S), shards: S.shards || 0 }; }
   const pvpCDLeft = () => Math.max(0, (S.pvpCD || 0) - Net.now());
   function pvpCooldown(msg){ S.pvpCD = Net.now() + PVP_COOLDOWN; save(); if (msg) toast('⏳ ' + msg, 4000); }
   function challenge(targetId){
@@ -1496,11 +1499,13 @@
   function exileSt(){ const g = MAX_TITLE + TOWER_TOP - 1, st = Object.assign({}, F.boss(g)), m = TOWER_HELL_M*towerElMult(TOWER_TOP)*EXILE.mult; /* ≈ the Tower 150 boss block (guardian + hell era + jail), ×EXILE.mult, without its Karma Mirror */
     st.hp *= 1.3*m*JAIL.hpK; st.atk *= 1.15*m*JAIL.atkK; st.def *= m; return st; }
   function startExile(){ beginBossFight({ kind: 'exile', i: 0, g: S.t, B: EXILE, st: exileSt(), form: 8, jump: 1, el: EXILE.el }); fight.Rt.name = S.lang === 'vi' ? EXILE.vi : EXILE.en; }
-  function openWingPick(){ if (!wingOwed()) return; const first = !!S.wing.t, has = wingHas(), left = WING_BASIC.filter(k => !has.includes(k)); let sel = left.includes(S.wing.k) ? S.wing.k : left[0];
+  function openWingPick(){ const owed = wingOwed(), swap = !owed && !!(S.wing && S.wing.sw); if (!owed && !swap) return; const first = !!S.wing.t, has = wingHas(), left = WING_BASIC.filter(k => !has.includes(k)); let sel = left.includes(S.wing.k) ? S.wing.k : left[0];
     const draw = () => { const ch = window.__prevCh; if (ch) { ch.wing = sel; ch.wingLv = first ? 3 : wingLevel(); } document.querySelectorAll('[data-wk]').forEach(b => b.classList.toggle('on', b.dataset.wk === sel)); };
-    modal(`<h2 style="color:#ffe9a0">🪽 ${T('wingPick')}</h2><p class="muted">${T('wingPickD')}</p><canvas id="prevCv" width="300" height="244"></canvas><div class="wGrid">${left.map(k => `<button class="wItem" data-wk="${k}"><b>${esc((WING_NAMES[k] || {})[S.lang] || k)}</b></button>`).join('')}</div><div class="row"><button class="btn gold" id="wingTake">${T('wingTake')}</button></div>`);
+    modal(`<h2 style="color:#ffe9a0">🪽 ${T('wingPick')}</h2><p class="muted">${T(swap ? 'wingSwapD' : 'wingPickD')}</p><canvas id="prevCv" width="300" height="244"></canvas><div class="wGrid">${left.map(k => `<button class="wItem" data-wk="${k}"><b>${esc((WING_NAMES[k] || {})[S.lang] || k)}</b></button>`).join('')}</div><div class="row"><button class="btn gold" id="wingTake">${T('wingTake')}</button></div>`);
     previewChar(S.t, S.sk, S.as); draw(); document.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => { sel = b.dataset.wk; draw(); });
-    $('wingTake').onclick = () => { if (!wingOwed() || wingHas().includes(sel)) return; const W = S.wing; W.got = [...wingHas(), sel, ...(W.got || [W.k]).filter(k => !WING_BASIC.includes(k))]; W.k = sel; W.on = 1; delete W.t; save(); Net.sendMe(meNet(), true); wingDot(); closeModal(); sfx.title(); toast('🪽 ' + T(first ? 'wingGot' : 'wingGot2').replace('{n}', WING_NAMES[sel][S.lang]), first ? 6000 : 3500); if (wingOwed()) openWingPick(); }; }
+    $('wingTake').onclick = () => { const W = S.wing, own = wingHas(), got = W.got || [W.k]; if (own.includes(sel) || !(swap ? W.sw : wingOwed())) return;
+      if (swap) { const old = own.includes(W.k) ? W.k : own[0]; W.got = got.map(k => k === old ? sel : k); delete W.sw; delete W.sn; } else { W.got = [...own, sel, ...got.filter(k => !WING_BASIC.includes(k))]; delete W.t; }
+      W.k = sel; W.on = 1; save(); Net.sendMe(meNet(), true); wingDot(); closeModal(); sfx.title(); toast('🪽 ' + T(first ? 'wingGot' : 'wingGot2').replace('{n}', WING_NAMES[sel][S.lang]), first ? 6000 : 3500); if (wingOwed()) openWingPick(); }; }
   let xenoRes = 1;
   function xenoTick(dt){
     if (scene !== 'world' || !onXeno()) return; S.xeno = S.xeno || { lv: 0, xp: 0 };
